@@ -91,7 +91,7 @@ export function normalizeEntries(rows: RawEntry[]): NormalizeBatchResult {
  *
  * @throws {RangeError} When the label is missing or only whitespace
  */
-function normalizeName(value: string): string {
+export function normalizeName(value: string): string {
   const normalized = value
     .trim()
     .split(/\s+/)
@@ -109,7 +109,7 @@ function normalizeName(value: string): string {
  *
  * @throws {RangeError} When the id is missing or only whitespace
  */
-function normalizeLoggerId(value: string): string {
+export function normalizeLoggerId(value: string): string {
   const normalized = value.trim().toUpperCase();
   if (normalized.length === 0) {
     throw new RangeError("Missing logger id");

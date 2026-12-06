@@ -35,7 +35,11 @@ GitHub Actions runs these on pull requests and pushes to `main`:
 - **Messy file handling:** Fahrenheit-to-Celsius conversion, `ERR` readings, ISO & `DD/MM/YYYY` dates, out-of-order rows, name normalization (`tel aviv` -> `Tel Aviv`), and idempotent deduplication.
 - **Anomaly classification:** Separates sustained warming breaches, single-reading door-open spikes, and reporting time gaps.
 - **Logger relocation tracking:** Each reading stores its own branch and fridge, so a moved logger does not merge histories.
-- **Bulk upload (replaces the Excel paste):** Drop every emailed `.csv` / `.xlsx` / `.xls` in one go. Combined sheets already have branch/logger/fridge — the same path backfills a historical spreadsheet she already has. A raw logger file is time and temperature only — pick a branch, then a logger and fridge from the short list for that file. The dashboard filters and inspector CSV are the spreadsheet going forward.
+- **Per-location upload:** Pick a city, then attach each fridge’s raw logger file (time + temperature). Catalog lists narrow fridges and logger ids. A combined historical spreadsheet form is out of MVP (seed still loads `sample-data/combined-week.csv` for demos).
+
+## Sample data
+
+`npm run seed -w server` writes [`sample-data/combined-week.csv`](sample-data/combined-week.csv) (~3k combined rows) plus small raw dumps, then loads the combined week into `server/data/app.db` (first-write-wins). That combined-file path is for seed/demo only — the app UI is weekly per-location upload. `POST /api/demo/reset` wipes readings only; run seed again to reload.
 
 ## Local database
 
