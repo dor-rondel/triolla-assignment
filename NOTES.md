@@ -16,6 +16,7 @@
 - **SQLite (`better-sqlite3`):** Embedded single-file DB requiring no Docker, external server, or accounts on a reviewer's laptop.
 - **SheetJS (`xlsx`) + PapaParse + Zod:** Parses `.csv`/`.xlsx`/`.xls` files with shifting headers and validates rows deterministically without paid/external APIs.
 - **Vitest + ESLint + Prettier + GitHub Actions:** Enforces small, clean PR diffs with automated checks.
+- Didn't use pnpm, bun etc to not force reviewers to have it on their machines
 
 ## Scope: In vs. Out
 
