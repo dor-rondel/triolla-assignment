@@ -6,7 +6,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 
 - Turn ambiguous, non-technical client requests into clear, defensible engineering decisions.
 - Keep PRs small, focused, and verified via typecheck, lint, formatting, and unit tests.
-- Keep domain math in pure, testable functions—never inside React components.
+- Keep fridge/temperature math in pure, testable functions under `server/src/util`—never inside React components.
 
 ## Background
 
@@ -21,7 +21,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 - **Tooling & CI:** `tsc --noEmit`, ESLint, Prettier, Vitest, GitHub Actions.
 - **Layout:**
   - `.github/workflows/` — CI (`typecheck`, `lint`, `format:check`, `test`)
-  - `server/` — Express API, SQLite layer, parser/normalizer, anomaly engine, seed script, unit tests
+  - `server/` — Express API, SQLite layer, `src/util` normalizers, parser, anomaly engine, seed script, unit tests
   - `client/` — Mobile-first React UI, reusable UI primitives, charts, upload/auto-fill flow, inspector & export views
   - `sample-data/` — Synthetic ~3,000-row dataset and sample messy files
 
