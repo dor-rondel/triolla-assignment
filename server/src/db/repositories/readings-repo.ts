@@ -121,30 +121,6 @@ export function listFridges(db: Database): FridgeName[] {
 }
 
 /**
- * Newest reading for a logger. Raw uploads (time + temp only) use this branch and fridge
- * as the suggestion. Returns null when the logger has never been stored.
- *
- * @param db - Open database
- * @param loggerId - Already normalized logger id
- * @returns Latest row, or null
- */
-export function getLatestForLogger(
-  db: Database,
-  loggerId: string,
-): StoredReading | null {
-  const row = db
-    .prepare(
-      `SELECT ${READING_COLUMNS}
-       FROM readings
-       WHERE logger_id = ?
-       ORDER BY recorded_at DESC
-       LIMIT 1`,
-    )
-    .get(loggerId) as ReadingRow | undefined;
-  return row ? toStoredReading(row) : null;
-}
-
-/**
  * Deletes every reading. Used by tests and, later, the demo reset.
  *
  * @param db - Open database

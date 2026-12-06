@@ -4,7 +4,6 @@ import type { NormalizedEntry } from "../../models/entry.js";
 import { migrate } from "../migrate.js";
 import { openDatabase } from "../connection.js";
 import {
-  getLatestForLogger,
   getReadingsByFridge,
   insertReadings,
   listFridges,
@@ -136,36 +135,12 @@ describe("readings repository", () => {
     ]);
   });
 
-  it("suggests the latest fridge for a logger and null when the logger is new", () => {
-    const database = open();
-    insertReadings(
-      database,
-      [
-        entry({ recordedAt: "2026-09-14T06:00:00", fridge: "Walk-in" }),
-        entry({
-          recordedAt: "2026-09-17T06:00:00",
-          fridge: "Display 2",
-          tempC: 3.7,
-        }),
-      ],
-      "move.csv",
-    );
-
-    expect(getLatestForLogger(database, "TL-0417")).toMatchObject({
-      branch: "Tel Aviv",
-      fridge: "Display 2",
-      recordedAt: "2026-09-17T06:00:00",
-      sourceFile: "move.csv",
-    });
-    expect(getLatestForLogger(database, "TL-9999")).toBeNull();
-  });
-
   it("resetAll removes every reading", () => {
     const database = open();
     insertReadings(database, [entry()], "week.csv");
     resetAll(database);
     expect(listFridges(database)).toEqual([]);
-    expect(getLatestForLogger(database, "TL-0417")).toBeNull();
+    expect(getReadingsByFridge(database, "Tel Aviv", "Walk-in")).toEqual([]);
   });
 
   it("applies the schema twice without error", () => {

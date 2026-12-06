@@ -35,7 +35,7 @@ GitHub Actions runs these on pull requests and pushes to `main`:
 - **Messy file handling:** Fahrenheit-to-Celsius conversion, `ERR` readings, ISO & `DD/MM/YYYY` dates, out-of-order rows, name normalization (`tel aviv` -> `Tel Aviv`), and idempotent deduplication.
 - **Anomaly classification:** Separates sustained warming breaches, single-reading door-open spikes, and reporting time gaps.
 - **Logger relocation tracking:** Each reading stores its own branch and fridge, so a moved logger does not merge histories.
-- **Upload auto-fill & export:** A raw logger file suggests `Logger`, `Branch`, and `Fridge` from the filename and that logger’s latest stored reading; exports inspector reports and cleaned data to CSV or print/PDF.
+- **Upload & export:** A raw logger file is time and temperature. Summer picks a branch, then a logger and fridge from the short list for that branch. Exports cover inspector reports and cleaned data (CSV or print/PDF).
 
 ## Local database
 
@@ -46,5 +46,5 @@ SQLite is one file, `server/data/app.db` (override with `SQLITE_PATH`). There is
 - `AGENTS.md` — Guidelines and domain rules for coding agents
 - `NOTES.md` — Time spent, rationale, gotcha evidence, questions for Summer, and AI workflow notes
 - `server/` — Express API, SQLite DB, parser/normalizer, anomaly engine, unit tests
-- `client/` — Mobile-first React UI, charts, upload/auto-fill flow, inspector export
+- `client/` — Mobile-first React UI, charts, upload flow, inspector export
 - `sample-data/` — Synthetic ~3,000-row dataset and sample messy upload files

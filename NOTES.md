@@ -4,7 +4,7 @@
 
 - Planning, docs & CI setup: ~[fill in] hrs
 - Backend (parser, normalizer, SQLite, anomaly engine, tests): ~[fill in] hrs
-- Frontend (UI primitives, mobile-first dashboard, chart, upload/auto-fill, export): ~[fill in] hrs
+- Frontend (UI primitives, mobile-first dashboard, chart, upload, export): ~[fill in] hrs
 - Sample data, review & polish: ~[fill in] hrs
 - **Total:** ~[fill in] hrs
 
@@ -22,7 +22,7 @@
 
 ### In Scope
 
-- `.csv` / `.xlsx` / `.xls` upload. Raw logger files (time + temp only) suggest `Logger` / `Branch` / `Fridge` from the filename and the logger’s latest stored reading; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips the confirm step.
+- `.csv` / `.xlsx` / `.xls` upload. Raw logger files (time + temp only) take branch, logger, and fridge from a short ordered list: a branch narrows the loggers and fridges. No filename or history guesses. Combined Excel/CSV that already has those columns skips the list.
 - Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, per-reading branch/fridge (so a moved logger does not merge histories), and idempotent deduplication.
 - Anomaly detection with a **configurable threshold** (default `5.0°C`, e.g., `7.0°C`) separating sustained breaches/warming, single-reading door-open spikes, and reporting gaps.
 - Reusable UI primitive set (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`) powering a mobile-first dashboard grouped by fridge, fridge detail chart + inspector timeline, and CSV/print export.
@@ -70,12 +70,12 @@
 - **Keep / reject / never silent on ingest rows:** A sensor `ERR` (or blank/non-numeric temp) is a **kept** reading with `isError: true` — it is not `0°C` and not a thrown failure. A missing logger, branch, fridge, or parseable timestamp **cannot be placed** on a fridge timeline, so that row is **rejected with a reason** and the rest of the file still normalizes. We do **not** fail the whole upload on one bad line, and we do **not** silently store empty identity as fridge key `::`. Ingest should surface `rejected` to Summer as skipped rows.
 - **Configurable threshold (default `5.0°C`):** Answers `> 5°C` out of the box while supporting ad-hoc checks (e.g., `> 7°C`).
 - **SQLite + local Node 22+/React:** Zero accounts, zero API keys, instant local startup. `better-sqlite3` 13 will not install its prebuilt binary on Node 20.
-- **No logger-assignment table:** `valid_from` / `valid_to` would only copy the branch and fridge already stored on each reading. Histories stay separate because those columns are on the reading. A raw file (time + temp only) suggests branch and fridge from the latest reading for that logger (`getLatestForLogger`). Summer still confirms before ingest.
+- **No logger-assignment table and no upload guesses:** `valid_from` / `valid_to` would only copy the branch and fridge already stored on each reading. Histories stay separate because those columns are on the reading. The branch list is short, so a raw file does not guess from the filename or from the latest row. Summer picks a branch, which narrows loggers and fridges.
 - **No ORM and no database login:** `better-sqlite3` talks to a file path (`server/data/app.db`, or `SQLITE_PATH`). There is no username, password, or connection string. `migrate()` runs on open and currently creates `readings` if it is missing. That will not alter an existing table. The next schema change is a numbered step in `migrate.ts`, recorded in `schema_migrations`. Deleting the gitignored db file also starts clean.
 - **First write wins on `(logger_id, recorded_at)`:** Re-upload ignores the duplicate. Temperature, fridge, and source file from the first insert stay. A corrected re-upload does not overwrite them.
 - **Sustained breach vs. spike vs. gap classification:** Prevents delivery spikes from hiding slow failures or dead loggers.
 - **Idempotent ingestion + CSV/print export:** Safe re-uploads and fast inspector reporting.
-- **Upload confirm only when metadata is missing:** Raw logger files (time + temp) pre-fill `Logger`, `Branch`, and `Fridge` from the filename plus that logger’s latest stored reading; Summer confirms before rows are stored. A combined sheet that already has those columns is ingested without that extra step.
+- **Picker only when metadata is missing:** Raw logger files (time + temp) use the ordered branch → logger/fridge list before rows are stored. A combined sheet that already has those columns skips that step.
 
 ## Questions to Ask Summer Before Going Live
 
