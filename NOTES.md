@@ -1,0 +1,72 @@
+# Working Notes — Squanchy Bakery Fridge Monitor
+
+## Time Spent
+- Planning, docs & CI setup: ~[fill in] hrs
+- Backend (parser, normalizer, SQLite, anomaly engine, tests): ~[fill in] hrs
+- Frontend (UI primitives, mobile-first dashboard, chart, upload/auto-fill, export): ~[fill in] hrs
+- Sample data, review & polish: ~[fill in] hrs
+- **Total:** ~[fill in] hrs
+
+## Tech Stack & UI Architecture Rationale
+- **Node.js + TypeScript + Express:** Matches core stack requirements, keeps ingestion/anomaly logic cleanly decoupled from UI, and runs locally with zero external setup.
+- **React + Vite + Tailwind CSS + Recharts:** Fast local dev/build, rapid mobile-first responsive layouts, and clear threshold/trend charts.
+- **Tailwind + Reusable UI Primitives (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`, `FilterBar`):** Avoids bloated third-party component kits while keeping spacing, typography (`tabular-nums`), status colors, and mobile-to-desktop layouts consistent across views.
+- **SQLite (`better-sqlite3`):** Embedded single-file DB requiring no Docker, external server, or accounts on a reviewer's laptop.
+- **SheetJS (`xlsx`) + PapaParse + Zod:** Parses `.csv`/`.xlsx`/`.xls` files with shifting headers and validates rows deterministically without paid/external APIs.
+- **Vitest + ESLint + Prettier + GitHub Actions:** Enforces small, clean PR diffs with automated checks.
+
+## Scope: In vs. Out
+
+### In Scope
+- `.csv` / `.xlsx` / `.xls` upload. Raw logger files (time + temp only) suggest `Logger` / `Branch` / `Fridge` from the filename and the logger’s last assignment; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips the confirm step.
+- Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, time-bound logger assignments, and idempotent deduplication.
+- Anomaly detection with a **configurable threshold** (default `5.0°C`, e.g., `7.0°C`) separating sustained breaches/warming, single-reading door-open spikes, and reporting gaps.
+- Reusable UI primitive set (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`) powering a mobile-first dashboard grouped by fridge, fridge detail chart + inspector timeline, and CSV/print export.
+- ~3,000-row synthetic seed dataset, messy sample files, focused unit tests, and GitHub Actions CI.
+- **Inspector & cleaned data export:** Downloadable CSV exports (both cleaned normalized readings and Ministry of Health breach/incident summaries) plus a clean print/PDF layout (`@media print`).
+
+### Out of Scope
+- **Real-time alert-capable IoT loggers / live hardware webhooks:** While modern IoT temperature sensors support continuous telemetry and instant push alerts, building hardware integrations or live ingestion now would over-engineer the MVP before Summer validates her workflow (and requires external services/hardware rollout). Worth pitching to Summer as a Phase 2 upgrade—it solves the weekly manual export bottleneck completely and creates a strong follow-on engagement / billable scope for the agency.
+- **Heavy UI component libraries (MUI, AntD):** Adds bundle weight and override friction; custom Tailwind primitives give cleaner studio polish faster.
+- **Auth / user roles:** Single local user; login adds setup friction with no value here.
+- **Email/WhatsApp ingestion:** Requires external accounts/services and violates offline local execution.
+- **Runtime LLM/Ollama inference:** Thresholds, durations, and unit conversions must be deterministic without requiring local model downloads.
+- **Heavy list virtualization:** At ~3,000 rows across ~36–48 fridges (~672 rows/week per fridge), simple pagination is faster and simpler.
+- **100% test coverage:** Targeted unit tests cover domain edge cases instead of boilerplate UI tests.
+
+## Gotchas & Data Used for Inference
+- **Fahrenheit readings (`TL-0231`, Haifa):**
+  - *Data:* `TL-0231 | Haifa Dairy | 14/09/2026 06:00 | 38.3` and `14/09/2026 06:15 | 39.0`.
+  - *Inference:* Normal fridge Celsius readings are `3.5`–`9.4°C`; `38.3` and `39.0` correspond to `~3.5°C` and `~3.9°C` in Fahrenheit. Convert `(F - 32) * 5 / 9` with manual override support.
+- **Sensor error readings (`TL-0231`, Haifa):**
+  - *Data:* `TL-0231 | Haifa Dairy | 14/09/2026 06:30 | ERR`.
+  - *Inference:* Failed sensor reading—must not crash ingestion or parse as `0°C`. Record as an error reading.
+- **Mixed dates & out-of-order rows (`TL-0231`, `TL-0417`, `TL-0388`):**
+  - *Data:* `2026-09-14 06:00` (ISO) vs. `14/09/2026 06:00` (`DD/MM/YYYY`), plus `TL-0417` rows ordered `06:15`, `06:30`, `05:45`.
+  - *Inference:* Normalize both formats to canonical timestamps and sort chronologically per series before gap/duration checks.
+- **Name casing & logger relocation (`TL-0417`, Tel Aviv):**
+  - *Data:* `TL-0417 | Tel Aviv Walk-in | 2026-09-14 06:00 | 4.1` vs. `TL-0417 | tel aviv Display 2 | 2026-09-17 06:00 | 3.7`.
+  - *Inference:* Normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`) and model time-bound logger-to-fridge assignments so moving `TL-0417` keeps `Walk-in` and `Display 2` histories separate.
+- **Duplicate rows (`TL-0512`, Jerusalem):**
+  - *Data:* `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` appears twice.
+  - *Inference:* Deduplicate via unique composite key so re-uploads never double-count readings or durations.
+- **Time gaps (`TL-0512`, Jerusalem):**
+  - *Data:* `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` -> `2026-09-14 08:30 | 4.0`.
+  - *Inference:* Standard interval is 15 min; a 2h 15m jump indicates missing logger data and should be flagged as a gap.
+- **Single spike vs. sustained warming (`TL-0417` vs. `TL-0388`):**
+  - *Data:* `TL-0417` goes `4.1 -> 9.4 -> 4.3` (15-min door opening), whereas `TL-0388` (`Rishon LeZion Cream cakes`) rises `4.6 -> 5.4 -> 6.3 -> 7.1`.
+  - *Inference:* Single-reading spike that recovers = benign door opening; consecutive rises / sustained readings above threshold = warming incident.
+
+## Decisions Made Without Asking Summer
+- **Persistent historical storage with date filtering (rather than session-only state):** Saves prior weekly logs in SQLite with idempotent deduplication so Summer can filter by date/week, check multi-week spans for inspectors, and preserve logger relocation history—while providing a simple demo reset option if needed.
+- **Configurable threshold (default `5.0°C`):** Answers `> 5°C` out of the box while supporting ad-hoc checks (e.g., `> 7°C`).
+- **SQLite + local Node/React:** Zero accounts, zero API keys, instant local startup.
+- **Time-bound logger assignments:** Prevents logger moves from merging distinct fridge histories.
+- **Sustained breach vs. spike vs. gap classification:** Prevents delivery spikes from hiding slow failures or dead loggers.
+- **Idempotent ingestion + CSV/print export:** Safe re-uploads and fast inspector reporting.
+- **Upload confirm only when metadata is missing:** Raw logger files (time + temp) pre-fill `Logger`, `Branch`, and `Fridge` from the filename plus that logger’s last known assignment; Summer confirms before rows are stored. A combined sheet that already has those columns is ingested without that extra step.
+
+## Questions to Ask Summer Before Going Live
+- How long should historical temperature logs be retained in the system, and do you typically check specific dates/weeks when reviewing branches or handling inspections?
+- What is the exact logging cadence across fridges (e.g., 15 min), and should breach duration count interval span or sample endpoints?
+- What threshold/duration defines a door-open
