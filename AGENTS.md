@@ -52,7 +52,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 7. **Spike vs. sustained warming:** Single-reading jump that recovers = door-open spike; consecutive increases or sustained readings above threshold = warming breach.
 8. **Logger relocation:** Each reading stores its own branch and fridge, so moving a logger (e.g., `TL-0417` from Tel Aviv Walk-in to Display 2) does not merge histories. There is no assignment table.
 9. **Idempotency:** Re-uploading duplicate files/rows must not duplicate readings or incidents.
-10. **Upload UX & mobile-first:** Raw logger files (time + temp) get branch, logger, and fridge from a short ordered list: choosing a branch narrows the loggers and fridges. No filename or history guesses. Combined Excel/CSV that already has those columns skips the list. Design mobile-first.
+10. **Bulk upload UX & mobile-first:** Summer drops **all** emailed logger files in one request. The app is the spreadsheet (filters, fridge views, inspector export)—she does not rebuild a combined sheet going forward. **Historical backfill:** a combined Excel/CSV that already has logger, branch, fridge, time, and temp uses the same ingest (no picker, no date filter). Raw logger files (time + temp) get branch, logger, and fridge from a short ordered list keyed by filename. Combined sheets skip the list. Do not guess from filename or history. First write wins on `(logger_id, recorded_at)`. Ingest is sequential on the request thread (~3k rows; no workers). Design mobile-first.
 
 ## TypeScript conventions
 
