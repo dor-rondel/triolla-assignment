@@ -66,6 +66,8 @@
 ## Decisions Made Without Asking Summer
 
 - **Persistent historical storage with date filtering (rather than session-only state):** Saves prior weekly logs in SQLite with idempotent deduplication so Summer can filter by date/week, check multi-week spans for inspectors, and preserve logger relocation history—while providing a simple demo reset option if needed.
+- **Fahrenheit inference cutoff `>= 32`:** Logger files rarely label units. Values at or above freezing-in-°F (`38.3`, `39.0`) convert with `(F - 32) * 5 / 9`; door-open spikes like `9.4` stay Celsius. An explicit `unit` override skips the heuristic.
+- **Keep / reject / never silent on ingest rows:** A sensor `ERR` (or blank/non-numeric temp) is a **kept** reading with `isError: true` — it is not `0°C` and not a thrown failure. A missing logger, branch, fridge, or parseable timestamp **cannot be placed** on a fridge timeline, so that row is **rejected with a reason** and the rest of the file still normalizes. We do **not** fail the whole upload on one bad line, and we do **not** silently store empty identity as fridge key `::`. Ingest should surface `rejected` to Summer as skipped rows.
 - **Configurable threshold (default `5.0°C`):** Answers `> 5°C` out of the box while supporting ad-hoc checks (e.g., `> 7°C`).
 - **SQLite + local Node/React:** Zero accounts, zero API keys, instant local startup.
 - **Time-bound logger assignments:** Prevents logger moves from merging distinct fridge histories.
