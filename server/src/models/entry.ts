@@ -37,6 +37,16 @@ export type NormalizedEntry = {
 };
 
 /**
+ * A {@link NormalizedEntry} as stored, including the upload it came from.
+ * `sourceFile` is batch metadata — normalization does not know the filename.
+ *
+ * @property sourceFile - Original filename, or `""` when the caller has none
+ */
+export type StoredReading = NormalizedEntry & {
+  sourceFile: string;
+};
+
+/**
  * Outcome of normalizing one row.
  * - `ok: true` includes sensor `ERR` (`entry.isError`) — keep the row.
  * - `ok: false` is unplaceable identity/time — reject with a reason, never store, never throw the batch.

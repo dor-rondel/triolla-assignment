@@ -50,9 +50,9 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 5. **Dates, names & sorting:** Normalize ISO (`YYYY-MM-DD HH:mm`) and `DD/MM/YYYY HH:mm` dates, normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`), and sort rows chronologically.
 6. **Time gaps:** Flag missing expected intervals (e.g., `06:15` -> `08:30`).
 7. **Spike vs. sustained warming:** Single-reading jump that recovers = door-open spike; consecutive increases or sustained readings above threshold = warming breach.
-8. **Logger relocation:** Track logger-to-fridge assignments over time so moving a logger (e.g., `TL-0417` -> `Tel Aviv Display 2`) does not merge distinct fridge histories.
+8. **Logger relocation:** Each reading stores its own branch and fridge, so moving a logger (e.g., `TL-0417` from Tel Aviv Walk-in to Display 2) does not merge histories. A raw file with no fridge column suggests the latest stored reading for that logger. There is no assignment table.
 9. **Idempotency:** Re-uploading duplicate files/rows must not duplicate readings or incidents.
-10. **Upload UX & mobile-first:** Raw logger files (time + temp) suggest `Logger`, `Branch`, and `Fridge` from the filename and last assignment; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips confirmation. Design mobile-first.
+10. **Upload UX & mobile-first:** Raw logger files (time + temp) suggest `Logger`, `Branch`, and `Fridge` from the filename and the latest stored reading for that logger; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips confirmation. Design mobile-first.
 
 ## Working Rules
 

@@ -5,7 +5,7 @@
  *
  * @param branch - Already name-normalized branch (e.g. `Tel Aviv`)
  * @param fridge - Already name-normalized fridge (e.g. `Display 2`)
- * @returns Key used to group entries and assignments. Call at query/group time; not stored on the entry.
+ * @returns Key used to group readings by fridge. Call at query time; not a database column.
  */
 export function fridgeKey(branch: string, fridge: string): string {
   return `${branch}::${fridge}`;
