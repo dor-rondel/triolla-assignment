@@ -1,1 +1,41 @@
-# triolla-assignment
+# Squanchy Bakery — Fridge Temperature Monitor
+
+Local full-stack web app for Summer Smith (Operations at Squanchy Bakery) to consolidate weekly logger files across 12 branches, separate sustained warming from brief door-open spikes and reporting gaps, answer Ministry of Health questions under a configurable temperature threshold (default `5.0°C`), and export reports on mobile or desktop.
+
+## Prerequisites
+- Node.js v20+ and npm v10+
+- No accounts, API keys, Docker, or paid services required.
+
+## Quick Start
+
+1. Clone and install:
+   git clone <your-public-repo-url>
+   cd <repo-folder>
+   npm install
+
+2. Start the app (seeds sample data automatically if empty):
+   npm run dev
+
+3. Open the web URL printed in the terminal (typically `http://localhost:5173`).
+
+## Checks & CI
+GitHub Actions runs on pull requests and pushes:
+- `npm run typecheck` — TypeScript check
+- `npm run lint` — ESLint
+- `npm run format:check` — Prettier check (`npm run format` to fix)
+- `npm test` — Vitest unit tests
+
+## Key Capabilities
+- **Grouped by fridge across 12 branches** with branch/status filters and mobile-first cards.
+- **Configurable threshold** (defaults to `5.0°C`, adjustable for inspector checks like `7.0°C`).
+- **Messy file handling:** Fahrenheit-to-Celsius conversion, `ERR` readings, ISO & `DD/MM/YYYY` dates, out-of-order rows, name normalization (`tel aviv` -> `Tel Aviv`), and idempotent deduplication.
+- **Anomaly classification:** Separates sustained warming breaches, single-reading door-open spikes, and reporting time gaps.
+- **Logger relocation tracking:** Keeps history clean when a logger moves between fridges.
+- **Upload auto-fill & export:** Auto-fills/suggests `Logger`, `Branch`, and `Fridge` on upload; exports inspector reports and cleaned data to CSV or print/PDF.
+
+## Repo Layout
+- `AGENTS.md` — Guidelines and domain rules for coding agents
+- `NOTES.md` — Time spent, rationale, gotcha evidence, questions for Summer, and AI workflow notes
+- `server/` — Express API, SQLite DB, parser/normalizer, anomaly engine, unit tests
+- `client/` — Mobile-first React UI, charts, upload/auto-fill flow, inspector export
+- `sample-data/` — Synthetic ~3,000-row dataset and sample messy upload files
