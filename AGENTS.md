@@ -22,7 +22,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 - **Layout:**
   - `.github/workflows/` — CI (`typecheck`, `lint`, `format:check`, `test`)
   - `server/` — Express API, SQLite layer, `src/util` normalizers, parser, anomaly engine, seed script, unit tests
-  - `client/` — Mobile-first React UI, reusable UI primitives, charts, upload/auto-fill flow, inspector & export views
+  - `client/` — Mobile-first React UI, reusable UI primitives, charts, upload flow, inspector & export views
   - `sample-data/` — Synthetic ~3,000-row dataset and sample messy files
 
 ## Visual UI & Design System Rules
@@ -50,9 +50,9 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 5. **Dates, names & sorting:** Normalize ISO (`YYYY-MM-DD HH:mm`) and `DD/MM/YYYY HH:mm` dates, normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`), and sort rows chronologically.
 6. **Time gaps:** Flag missing expected intervals (e.g., `06:15` -> `08:30`).
 7. **Spike vs. sustained warming:** Single-reading jump that recovers = door-open spike; consecutive increases or sustained readings above threshold = warming breach.
-8. **Logger relocation:** Track logger-to-fridge assignments over time so moving a logger (e.g., `TL-0417` -> `Tel Aviv Display 2`) does not merge distinct fridge histories.
+8. **Logger relocation:** Each reading stores its own branch and fridge, so moving a logger (e.g., `TL-0417` from Tel Aviv Walk-in to Display 2) does not merge histories. There is no assignment table.
 9. **Idempotency:** Re-uploading duplicate files/rows must not duplicate readings or incidents.
-10. **Upload UX & mobile-first:** Raw logger files (time + temp) suggest `Logger`, `Branch`, and `Fridge` from the filename and last assignment; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips confirmation. Design mobile-first.
+10. **Upload UX & mobile-first:** Raw logger files (time + temp) get branch, logger, and fridge from a short ordered list: choosing a branch narrows the loggers and fridges. No filename or history guesses. Combined Excel/CSV that already has those columns skips the list. Design mobile-first.
 
 ## Working Rules
 

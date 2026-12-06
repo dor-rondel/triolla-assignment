@@ -4,7 +4,7 @@
 
 - Planning, docs & CI setup: ~[fill in] hrs
 - Backend (parser, normalizer, SQLite, anomaly engine, tests): ~[fill in] hrs
-- Frontend (UI primitives, mobile-first dashboard, chart, upload/auto-fill, export): ~[fill in] hrs
+- Frontend (UI primitives, mobile-first dashboard, chart, upload, export): ~[fill in] hrs
 - Sample data, review & polish: ~[fill in] hrs
 - **Total:** ~[fill in] hrs
 
@@ -13,7 +13,7 @@
 - **Node.js + TypeScript + Express:** Matches core stack requirements, keeps ingestion/anomaly logic cleanly decoupled from UI, and runs locally with zero external setup.
 - **React + Vite + Tailwind CSS + Recharts:** Fast local dev/build, rapid mobile-first responsive layouts, and clear threshold/trend charts.
 - **Tailwind + Reusable UI Primitives (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`, `FilterBar`):** Avoids bloated third-party component kits while keeping spacing, typography (`tabular-nums`), status colors, and mobile-to-desktop layouts consistent across views.
-- **SQLite (`better-sqlite3`):** Embedded single-file DB requiring no Docker, external server, or accounts on a reviewer's laptop.
+- **SQLite (`better-sqlite3` 13):** Embedded single-file DB requiring no Docker, external server, or accounts on a reviewer's laptop. v13 ships macOS, Windows, and Linux binaries inside the package (chosen at runtime), so `npm install` does not compile. It requires Node.js 22+.
 - **SheetJS (`xlsx`) + PapaParse + Zod:** Parses `.csv`/`.xlsx`/`.xls` files with shifting headers and validates rows deterministically without paid/external APIs.
 - **Vitest + ESLint + Prettier + GitHub Actions:** Enforces small, clean PR diffs with automated checks.
 - Didn't use pnpm, bun etc to not force reviewers to have it on their machines
@@ -22,8 +22,8 @@
 
 ### In Scope
 
-- `.csv` / `.xlsx` / `.xls` upload. Raw logger files (time + temp only) suggest `Logger` / `Branch` / `Fridge` from the filename and the logger’s last assignment; Summer confirms before ingest. Combined Excel/CSV that already has those columns skips the confirm step.
-- Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, time-bound logger assignments, and idempotent deduplication.
+- `.csv` / `.xlsx` / `.xls` upload. Raw logger files (time + temp only) take branch, logger, and fridge from a short ordered list: a branch narrows the loggers and fridges. No filename or history guesses. Combined Excel/CSV that already has those columns skips the list.
+- Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, per-reading branch/fridge (so a moved logger does not merge histories), and idempotent deduplication.
 - Anomaly detection with a **configurable threshold** (default `5.0°C`, e.g., `7.0°C`) separating sustained breaches/warming, single-reading door-open spikes, and reporting gaps.
 - Reusable UI primitive set (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`) powering a mobile-first dashboard grouped by fridge, fridge detail chart + inspector timeline, and CSV/print export.
 - ~3,000-row synthetic seed dataset, messy sample files, focused unit tests, and GitHub Actions CI.
@@ -52,10 +52,10 @@
   - _Inference:_ Normalize both formats to canonical timestamps and sort chronologically per series before gap/duration checks.
 - **Name casing & logger relocation (`TL-0417`, Tel Aviv):**
   - _Data:_ `TL-0417 | Tel Aviv Walk-in | 2026-09-14 06:00 | 4.1` vs. `TL-0417 | tel aviv Display 2 | 2026-09-17 06:00 | 3.7`.
-  - _Inference:_ Normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`) and model time-bound logger-to-fridge assignments so moving `TL-0417` keeps `Walk-in` and `Display 2` histories separate.
+  - _Inference:_ Normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`). Each stored reading keeps its own branch and fridge, so moving `TL-0417` keeps `Walk-in` and `Display 2` histories separate. There is no assignment timeline.
 - **Duplicate rows (`TL-0512`, Jerusalem):**
   - _Data:_ `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` appears twice.
-  - _Inference:_ Deduplicate via unique composite key so re-uploads never double-count readings or durations.
+  - _Inference:_ Deduplicate via unique `(logger_id, recorded_at)` so re-uploads never double-count readings or durations. The first stored row wins; a later file does not overwrite temperature or fridge.
 - **Time gaps (`TL-0512`, Jerusalem):**
   - _Data:_ `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` -> `2026-09-14 08:30 | 4.0`.
   - _Inference:_ Standard interval is 15 min; a 2h 15m jump indicates missing logger data and should be flagged as a gap.
@@ -69,11 +69,13 @@
 - **Fahrenheit inference cutoff `>= 32`:** Logger files rarely label units. Values at or above freezing-in-°F (`38.3`, `39.0`) convert with `(F - 32) * 5 / 9`; door-open spikes like `9.4` stay Celsius. An explicit `unit` override skips the heuristic.
 - **Keep / reject / never silent on ingest rows:** A sensor `ERR` (or blank/non-numeric temp) is a **kept** reading with `isError: true` — it is not `0°C` and not a thrown failure. A missing logger, branch, fridge, or parseable timestamp **cannot be placed** on a fridge timeline, so that row is **rejected with a reason** and the rest of the file still normalizes. We do **not** fail the whole upload on one bad line, and we do **not** silently store empty identity as fridge key `::`. Ingest should surface `rejected` to Summer as skipped rows.
 - **Configurable threshold (default `5.0°C`):** Answers `> 5°C` out of the box while supporting ad-hoc checks (e.g., `> 7°C`).
-- **SQLite + local Node/React:** Zero accounts, zero API keys, instant local startup.
-- **Time-bound logger assignments:** Prevents logger moves from merging distinct fridge histories.
+- **SQLite + local Node 22+/React:** Zero accounts, zero API keys, instant local startup. `better-sqlite3` 13 will not install its prebuilt binary on Node 20.
+- **No logger-assignment table and no upload guesses:** `valid_from` / `valid_to` would only copy the branch and fridge already stored on each reading. Histories stay separate because those columns are on the reading. The branch list is short, so a raw file does not guess from the filename or from the latest row. Summer picks a branch, which narrows loggers and fridges.
+- **No ORM and no database login:** `better-sqlite3` talks to a file path (`server/data/app.db`, or `SQLITE_PATH`). There is no username, password, or connection string. `migrate()` runs on open and currently creates `readings` if it is missing. That will not alter an existing table. The next schema change is a numbered step in `migrate.ts`, recorded in `schema_migrations`. Deleting the gitignored db file also starts clean.
+- **First write wins on `(logger_id, recorded_at)`:** Re-upload ignores the duplicate. Temperature, fridge, and source file from the first insert stay. A corrected re-upload does not overwrite them.
 - **Sustained breach vs. spike vs. gap classification:** Prevents delivery spikes from hiding slow failures or dead loggers.
 - **Idempotent ingestion + CSV/print export:** Safe re-uploads and fast inspector reporting.
-- **Upload confirm only when metadata is missing:** Raw logger files (time + temp) pre-fill `Logger`, `Branch`, and `Fridge` from the filename plus that logger’s last known assignment; Summer confirms before rows are stored. A combined sheet that already has those columns is ingested without that extra step.
+- **Picker only when metadata is missing:** Raw logger files (time + temp) use the ordered branch → logger/fridge list before rows are stored. A combined sheet that already has those columns skips that step.
 
 ## Questions to Ask Summer Before Going Live
 

@@ -10,6 +10,7 @@ build/
 *.db
 *.db-wal
 *.db-shm
+server/data/
 
 # testing
 coverage/
