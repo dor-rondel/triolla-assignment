@@ -17,7 +17,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 ## Stack & Structure
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts (mobile-first).
-- **Backend:** Node.js, TypeScript, Express, SQLite (`better-sqlite3`), `xlsx`, `papaparse`, `zod`.
+- **Backend:** Node.js, TypeScript, Express, SQLite (`better-sqlite3`), `xlsx`, `zod`.
 - **Tooling & CI:** `tsc --noEmit`, ESLint, Prettier, Vitest, GitHub Actions.
 - **Layout:**
   - `.github/workflows/` — CI (`typecheck`, `lint`, `format:check`, `test`)

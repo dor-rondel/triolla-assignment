@@ -14,7 +14,7 @@
 - **React + Vite + Tailwind CSS + Recharts:** Fast local dev/build, rapid mobile-first responsive layouts, and clear threshold/trend charts.
 - **Tailwind + Reusable UI Primitives (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`, `FilterBar`):** Avoids bloated third-party component kits while keeping spacing, typography (`tabular-nums`), status colors, and mobile-to-desktop layouts consistent across views.
 - **SQLite (`better-sqlite3` 13):** Embedded single-file DB requiring no Docker, external server, or accounts on a reviewer's laptop. v13 ships macOS, Windows, and Linux binaries inside the package (chosen at runtime), so `npm install` does not compile. It requires Node.js 22+.
-- **SheetJS (`xlsx`) + PapaParse + Zod:** Parses `.csv`/`.xlsx`/`.xls` files with shifting headers and validates rows deterministically without paid/external APIs.
+- **SheetJS (`xlsx`) + Zod:** Parses `.csv`/`.xlsx`/`.xls` with shifting headers in one library. Zod validates mapped rows. No PapaParse — SheetJS reads CSV and Excel on the same path.
 - **Vitest + ESLint + Prettier + GitHub Actions:** Enforces small, clean PR diffs with automated checks.
 - Didn't use pnpm, bun etc to not force reviewers to have it on their machines
 
@@ -77,6 +77,7 @@
 - **Sustained breach vs. spike vs. gap classification:** Prevents delivery spikes from hiding slow failures or dead loggers.
 - **Idempotent ingestion + CSV/print export:** Safe re-uploads and fast inspector reporting.
 - **Picker only when metadata is missing:** Raw logger files (time + temp) use the ordered branch → logger/fridge list before rows are stored. A combined sheet that already has those columns skips that step.
+- **CSV and XLSX via SheetJS:** The prompt never named a file type. Branch dumps are typically CSV; Summer’s weekly paste is Excel. We accept `.csv`, `.xlsx`, and `.xls` through one reader (`xlsx`) instead of adding PapaParse or inventing a custom format. JSON/PDF and headerless “first two columns” files are out of scope.
 - **Logger cadence 15 minutes; duration is sample endpoints:** Until Summer confirms cadence, a **gap** is any adjacent pair farther than 15 minutes (`06:15` → `08:30`). A 30-minute jump is one missed beat — that is a reporting gap, not the definition of a temperature incident. **Sustained** is about consecutive samples above threshold (or a high with no confirmed recovery), not “warm for ≥30 minutes.” Incident `durationMs` is last timestamp minus first in the episode (a one-sample spike or `ERR` is `0`). Exact `threshold` is not a breach (`tempC > threshold`).
 - **Incidents are derived, not stored:** Classification was left out of SQLite because the MVP ask is inspectable readings plus on-demand “what exceeded 5°C / 7°C?”. Changing threshold must not require re-ingest. A later `incidents` table can be backfilled from `readings`.
 

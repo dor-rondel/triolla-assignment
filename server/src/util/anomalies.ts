@@ -11,8 +11,8 @@
  * **Gap** means the logger skipped a beat: adjacent timestamps farther than
  * {@link EXPECTED_INTERVAL_MS} (15 min). A 30-minute jump is a gap, not a sustained breach.
  */
-import type { NormalizedEntry } from "../models/entry.js";
-import type { Incident, IncidentKind } from "../models/incident.js";
+import type { NormalizedEntry } from "../types/entry.js";
+import type { Incident, IncidentKind } from "../types/incident.js";
 import { DEFAULT_THRESHOLD, EXPECTED_INTERVAL_MS } from "./constants.js";
 
 const CANONICAL_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
