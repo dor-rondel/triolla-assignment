@@ -54,9 +54,24 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 9. **Idempotency:** Re-uploading duplicate files/rows must not duplicate readings or incidents.
 10. **Upload UX & mobile-first:** Raw logger files (time + temp) get branch, logger, and fridge from a short ordered list: choosing a branch narrows the loggers and fridges. No filename or history guesses. Combined Excel/CSV that already has those columns skips the list. Design mobile-first.
 
+## TypeScript conventions
+
+- **`type`, never `interface`:** object shapes, unions, intersections, and mapped types all use `type`. Do not add `interface` (including `extends`).
+- **String unions, never `enum`:** closed kinds are `'gap' | 'spike' | 'sustained' | 'error'`. If a runtime list is needed, `as const` on an array/object plus `typeof …[number]`. TypeScript `enum` is avoided (numeric reverse mapping, extra emit).
+- **Named exports** of functions and types. No default exports.
+- **Explicit return types** on exported functions. Keep params inferred when obvious.
+- **`readonly` inputs** for arrays the callee must not mutate (`readonly NormalizedEntry[]`). Copy before sort.
+- **No `any`.** Use `unknown` and narrow. SQLite `all()` casts stay next to the query, not leaked into util.
+- **Discriminated unions** for outcomes (`{ ok: true; entry } | { ok: false; reason }`), not thrown control flow for expected failures.
+- **ESM in `server/`:** import with `.js` extensions (`from "./anomalies.js"`).
+- **Files:** kebab-case (`anomalies.ts`, `readings-repo.ts`). Colocate `foo.test.ts` next to `foo.ts`.
+- **Domain math is pure functions** under `server/src/util` — no classes, no I/O. Zod belongs at the HTTP/file boundary, not in util.
+- **JSDoc** on exported functions, types, services, and components (`@param`, `@returns`, edge cases).
+
 ## Working Rules
 
-- Keep changes scoped to one PR/feature at a time; do not implement features, abstractions, or extras that were not requested.- Never add external accounts, API keys, or paid services.
+- Keep changes scoped to one PR/feature at a time; do not implement features, abstractions, or extras that were not requested.
+- Never add external accounts, API keys, or paid services.
 - Follow DRY, YAGNI, and KISS: reuse shared helpers/primitives, avoid speculative generality, and keep solutions simple and readable.
 - Use JSDoc comments across exported functions, services, schemas, and components (`@param`, `@returns`, and behavior/edge-case notes) so code has strong documentation coverage.
 - Be conscious of token usage: keep responses and code concise, avoid filler or unnecessary verbosity, and only inspect/edit files relevant to the task.
