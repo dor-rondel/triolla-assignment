@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { openDatabase } from "./db/connection.js";
 import { listFridges } from "./db/repositories/readings-repo.js";
+import { ingestHistorical } from "./services/ingest-service.js";
+import { BRANCH_CATALOG } from "./util/branch-catalog.js";
 
 const fixturesDir = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -35,6 +37,13 @@ describe("HTTP app", () => {
     expect(response.body).toEqual({ ok: true });
   });
 
+  it("GET /api/catalog returns the committed bakery map", async () => {
+    const response = await request(app()).get("/api/catalog");
+    expect(response.status).toBe(200);
+    expect(response.body.branches).toHaveLength(12);
+    expect(response.body.branches).toEqual(BRANCH_CATALOG);
+  });
+
   it("previews a mixed batch as combined vs raw", async () => {
     const response = await request(app())
       .post("/api/uploads/preview")
@@ -55,47 +64,63 @@ describe("HTTP app", () => {
     ]);
   });
 
-  it("ingests a mixed batch when raw files have assignments", async () => {
+  it("weekly ingest stamps a catalog logger and rejects unknown triples", async () => {
     const server = app();
-    const assignments = JSON.stringify({
-      "raw-logger.csv": {
-        branch: "Jerusalem",
-        loggerId: "TL-0999",
-        fridge: "Pastry",
-      },
-    });
-
-    const response = await request(server)
-      .post("/api/uploads")
-      .field("assignments", assignments)
-      .attach("files", fixturePath("combined-reordered.csv"))
+    const ok = await request(server)
+      .post("/api/uploads/weekly")
+      .field("branch", "Jerusalem")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "raw-logger.csv": { fridge: "Dairy", loggerId: "TL-0512" },
+        }),
+      )
       .attach("files", fixturePath("raw-logger.csv"));
 
-    expect(response.status).toBe(200);
-    expect(response.body.ok).toBe(true);
-    expect(response.body.inserted).toBeGreaterThan(0);
-    expect(listFridges(db)).toEqual(
-      expect.arrayContaining([{ branch: "Jerusalem", fridge: "Pastry" }]),
-    );
+    expect(ok.status).toBe(200);
+    expect(ok.body.inserted).toBe(2);
+    expect(listFridges(db)).toEqual([{ branch: "Jerusalem", fridge: "Dairy" }]);
+
+    const bad = await request(server)
+      .post("/api/uploads/weekly")
+      .field("branch", "Haifa")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "raw-logger.csv": { fridge: "Walk-in", loggerId: "TL-0231" },
+        }),
+      )
+      .attach("files", fixturePath("raw-logger.csv"));
+
+    expect(bad.status).toBe(422);
   });
 
-  it("returns 422 and writes nothing when a raw file has no assignment", async () => {
-    const server = app();
-    const response = await request(server)
-      .post("/api/uploads")
-      .attach("files", fixturePath("combined-reordered.csv"))
+  it("rejects weekly assignments that fail validation", async () => {
+    const response = await request(app())
+      .post("/api/uploads/weekly")
+      .field("branch", "Haifa<script>")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "raw-logger.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+        }),
+      )
       .attach("files", fixturePath("raw-logger.csv"));
 
-    expect(response.status).toBe(422);
-    expect(response.body.error).toMatch(/Raw files need branch/i);
-    expect(response.body.details.missingAssignments).toEqual([
-      "raw-logger.csv",
-    ]);
+    expect(response.status).toBe(400);
     expect(listFridges(db)).toEqual([]);
   });
 
   it("returns 400 when no files are attached", async () => {
-    const response = await request(app()).post("/api/uploads");
+    const response = await request(app())
+      .post("/api/uploads/weekly")
+      .field("branch", "Haifa")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "raw-logger.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+        }),
+      );
     expect(response.status).toBe(400);
     expect(response.body.error).toMatch(/at least one/i);
   });
@@ -109,16 +134,54 @@ describe("HTTP app", () => {
     expect(response.body.error).toMatch(/Unsupported file type/i);
   });
 
-  it("skips duplicates on a second ingest", async () => {
+  it("lists fridges, readings, and incidents then resets", async () => {
     const server = app();
-    const csv = readFileSync(fixturePath("combined-reordered.csv"));
+    ingestHistorical(db, [
+      {
+        buffer: readFileSync(fixturePath("combined-reordered.csv")),
+        originalFilename: "combined-reordered.csv",
+      },
+    ]);
+
+    const list = await request(server).get("/api/fridges?threshold=5");
+    expect(list.status).toBe(200);
+    expect(list.body.fridges.length).toBeGreaterThan(0);
+
+    const key = encodeURIComponent("Tel Aviv::Walk-in");
+    const detail = await request(server).get(
+      `/api/fridges/${key}/readings?threshold=5`,
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.body.readings.length).toBeGreaterThan(0);
+
+    const incidents = await request(server).get("/api/incidents?kind=spike");
+    expect(incidents.status).toBe(200);
+
+    const badQuery = await request(server).get("/api/fridges?threshold=-1");
+    expect(badQuery.status).toBe(400);
+
+    const reset = await request(server).post("/api/demo/reset");
+    expect(reset.status).toBe(204);
+    expect(listFridges(db)).toEqual([]);
+  });
+
+  it("skips duplicates on a second weekly ingest", async () => {
+    const server = app();
+    const csv = readFileSync(fixturePath("raw-logger.csv"));
+    const assignments = JSON.stringify({
+      "raw-logger.csv": { fridge: "Dairy", loggerId: "TL-0512" },
+    });
 
     const first = await request(server)
-      .post("/api/uploads")
-      .attach("files", csv, "combined-reordered.csv");
+      .post("/api/uploads/weekly")
+      .field("branch", "Jerusalem")
+      .field("assignments", assignments)
+      .attach("files", csv, "raw-logger.csv");
     const second = await request(server)
-      .post("/api/uploads")
-      .attach("files", csv, "combined-reordered.csv");
+      .post("/api/uploads/weekly")
+      .field("branch", "Jerusalem")
+      .field("assignments", assignments)
+      .attach("files", csv, "raw-logger.csv");
 
     expect(first.status).toBe(200);
     expect(first.body.inserted).toBeGreaterThan(0);

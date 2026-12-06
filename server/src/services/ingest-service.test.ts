@@ -9,7 +9,12 @@ import {
   listFridges,
 } from "../db/repositories/readings-repo.js";
 import type { UploadFile } from "../types/upload.js";
-import { ingestFiles, previewFiles } from "./ingest-service.js";
+import {
+  ingestHistorical,
+  ingestWeekly,
+  previewFiles,
+  sanitizeUploadFilename,
+} from "./ingest-service.js";
 
 const fixturesDir = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -59,17 +64,14 @@ describe("ingest-service", () => {
     ]);
   });
 
-  it("persists a mixed batch when raw files have assignments", () => {
+  it("weekly ingest stamps catalog identity onto a raw dump", () => {
     const database = open();
-    const result = ingestFiles(
+    const result = ingestWeekly(
       database,
-      [load("combined-reordered.csv"), load("raw-logger.csv")],
+      [load("raw-logger.csv")],
+      "Jerusalem",
       {
-        "raw-logger.csv": {
-          branch: "Jerusalem",
-          loggerId: "TL-0999",
-          fridge: "Pastry",
-        },
+        "raw-logger.csv": { fridge: "Dairy", loggerId: "TL-0512" },
       },
     );
 
@@ -77,47 +79,72 @@ describe("ingest-service", () => {
     if (!result.ok) {
       return;
     }
-    expect(result.inserted).toBeGreaterThan(0);
+    expect(result.inserted).toBe(2);
+    const dairy = getReadingsByFridge(database, "Jerusalem", "Dairy");
+    expect(dairy).toHaveLength(2);
+    expect(dairy[0]).toMatchObject({
+      loggerId: "TL-0512",
+      branch: "Jerusalem",
+      fridge: "Dairy",
+    });
+  });
+
+  it("rejects a logger that is not on that fridge", () => {
+    const database = open();
+    const result = ingestWeekly(database, [load("raw-logger.csv")], "Haifa", {
+      "raw-logger.csv": { fridge: "Walk-in", loggerId: "TL-0231" },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(listFridges(database)).toEqual([]);
+  });
+
+  it("rejects combined sheets on the weekly path", () => {
+    const database = open();
+    const result = ingestWeekly(
+      database,
+      [load("combined-reordered.csv")],
+      "Haifa",
+      {
+        "combined-reordered.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.reason).toMatch(/time and temperature/i);
+    expect(listFridges(database)).toEqual([]);
+  });
+
+  it("historical ingest rejects raw dumps and persists combined sheets", () => {
+    const database = open();
+    const raw = ingestHistorical(database, [load("raw-logger.csv")]);
+    expect(raw.ok).toBe(false);
+    expect(listFridges(database)).toEqual([]);
+
+    const combined = ingestHistorical(database, [
+      load("combined-reordered.csv"),
+    ]);
+    expect(combined.ok).toBe(true);
     expect(listFridges(database)).toEqual(
       expect.arrayContaining([
         { branch: "Haifa", fridge: "Dairy" },
-        { branch: "Jerusalem", fridge: "Pastry" },
+        { branch: "Tel Aviv", fridge: "Walk-in" },
       ]),
     );
-
-    const pastry = getReadingsByFridge(database, "Jerusalem", "Pastry");
-    expect(pastry).toHaveLength(2);
-    expect(pastry[0]).toMatchObject({
-      loggerId: "TL-0999",
-      tempC: 3.8,
-      sourceFile: "raw-logger.csv",
-    });
 
     const haifa = getReadingsByFridge(database, "Haifa", "Dairy");
     const errRow = haifa.find((row) => row.isError);
     expect(errRow).toMatchObject({ tempC: null, isError: true });
   });
 
-  it("writes nothing when a raw file is missing assignments", () => {
-    const database = open();
-    const result = ingestFiles(
-      database,
-      [load("combined-reordered.csv"), load("raw-logger.csv")],
-      {},
-    );
-
-    expect(result).toMatchObject({
-      ok: false,
-      missingAssignments: ["raw-logger.csv"],
-    });
-    expect(listFridges(database)).toEqual([]);
-  });
-
-  it("skips duplicates on a second ingest of the same files", () => {
+  it("skips duplicates on a second historical ingest", () => {
     const database = open();
     const files = [load("combined-reordered.csv")];
-    const first = ingestFiles(database, files, {});
-    const second = ingestFiles(database, files, {});
+    const first = ingestHistorical(database, files);
+    const second = ingestHistorical(database, files);
 
     expect(first.ok && first.inserted).toBeGreaterThan(0);
     expect(second).toMatchObject({
@@ -129,11 +156,10 @@ describe("ingest-service", () => {
 
   it("fails the batch when one file cannot be parsed", () => {
     const database = open();
-    const result = ingestFiles(
-      database,
-      [load("combined-reordered.csv"), load("garbage.csv")],
-      {},
-    );
+    const result = ingestHistorical(database, [
+      load("combined-reordered.csv"),
+      load("garbage.csv"),
+    ]);
 
     expect(result.ok).toBe(false);
     if (result.ok) {
@@ -141,5 +167,12 @@ describe("ingest-service", () => {
     }
     expect(result.filename).toBe("garbage.csv");
     expect(listFridges(database)).toEqual([]);
+  });
+
+  it("uses basename only for assignment keys", () => {
+    expect(sanitizeUploadFilename("../../raw-logger.csv")).toBe(
+      "raw-logger.csv",
+    );
+    expect(sanitizeUploadFilename("..")).toBe("");
   });
 });

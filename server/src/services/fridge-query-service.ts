@@ -1,0 +1,232 @@
+/**
+ * Fridge list and detail: classify stored readings at query time.
+ */
+import type { Database } from "better-sqlite3";
+import {
+  getReadingsByFridge,
+  listFridges,
+} from "../db/repositories/readings-repo.js";
+import type { StoredReading } from "../types/entry.js";
+import type { FridgeStatus, FridgeSummary } from "../types/fridge.js";
+import type { Incident, IncidentKind } from "../types/incident.js";
+import { classifyAnomalies } from "../util/anomalies.js";
+import { DEFAULT_THRESHOLD } from "../util/constants.js";
+import { fridgeKey } from "../util/fridge-key.js";
+import { normalizeName } from "../util/normalize.js";
+
+const STATUS_ORDER: readonly FridgeStatus[] = [
+  "critical",
+  "warning",
+  "info",
+  "ok",
+];
+
+/**
+ * Filters for {@link listFridgeSummaries}.
+ */
+export type FridgeListFilters = {
+  threshold?: number;
+  branch?: string;
+  status?: FridgeStatus;
+};
+
+/**
+ * Filters for {@link getFridgeReadings}.
+ */
+export type FridgeReadingsFilters = {
+  threshold?: number;
+  from?: string;
+  to?: string;
+};
+
+/**
+ * Detail payload for one fridge.
+ */
+export type FridgeReadingsResult = {
+  fridgeKey: string;
+  branch: string;
+  fridge: string;
+  status: FridgeStatus;
+  readings: StoredReading[];
+  incidents: Incident[];
+};
+
+/**
+ * Lists fridges with derived status, worst-first.
+ *
+ * @param db - Open database
+ * @param filters - Optional threshold, branch, status
+ */
+export function listFridgeSummaries(
+  db: Database,
+  filters: FridgeListFilters = {},
+): FridgeSummary[] {
+  const threshold = filters.threshold ?? DEFAULT_THRESHOLD;
+  const branchFilter =
+    filters.branch !== undefined ? normalizeName(filters.branch) : undefined;
+
+  const summaries: FridgeSummary[] = [];
+  for (const fridge of listFridges(db)) {
+    if (branchFilter !== undefined && fridge.branch !== branchFilter) {
+      continue;
+    }
+    const readings = getReadingsByFridge(db, fridge.branch, fridge.fridge);
+    const classified = classifyFridge(readings, threshold);
+    if (filters.status !== undefined && classified.status !== filters.status) {
+      continue;
+    }
+    summaries.push({
+      fridgeKey: fridgeKey(fridge.branch, fridge.fridge),
+      branch: fridge.branch,
+      fridge: fridge.fridge,
+      status: classified.status,
+      latestTempC: classified.latest?.tempC ?? null,
+      latestRecordedAt: classified.latest?.recordedAt ?? null,
+      readingCount: readings.length,
+      sustainedCount: classified.counts.sustained,
+      gapCount: classified.counts.gap,
+      errorCount: classified.counts.error,
+      spikeCount: classified.counts.spike,
+    });
+  }
+
+  return summaries.sort((a, b) => {
+    const byStatus =
+      STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
+    if (byStatus !== 0) {
+      return byStatus;
+    }
+    const byBranch = a.branch.localeCompare(b.branch);
+    if (byBranch !== 0) {
+      return byBranch;
+    }
+    return a.fridge.localeCompare(b.fridge);
+  });
+}
+
+/**
+ * Readings and incidents for one fridge.
+ *
+ * @param db - Open database
+ * @param branch - Canonical or raw branch
+ * @param fridge - Canonical or raw fridge
+ * @param filters - Threshold and optional time window
+ * @returns Detail, or `undefined` when that fridge has no rows
+ */
+export function getFridgeReadings(
+  db: Database,
+  branch: string,
+  fridge: string,
+  filters: FridgeReadingsFilters = {},
+): FridgeReadingsResult | undefined {
+  const canonicalBranch = normalizeName(branch);
+  const canonicalFridge = normalizeName(fridge);
+  const threshold = filters.threshold ?? DEFAULT_THRESHOLD;
+  let readings = getReadingsByFridge(db, canonicalBranch, canonicalFridge);
+  if (readings.length === 0) {
+    return undefined;
+  }
+  readings = filterReadingsByTime(readings, filters.from, filters.to);
+  const classified = classifyFridge(readings, threshold);
+  return {
+    fridgeKey: fridgeKey(canonicalBranch, canonicalFridge),
+    branch: canonicalBranch,
+    fridge: canonicalFridge,
+    status: classified.status,
+    readings,
+    incidents: classified.incidents,
+  };
+}
+
+/**
+ * Classifies every stored fridge. Used by the incidents list.
+ *
+ * @param db - Open database
+ * @param threshold - Celsius cutoff
+ * @returns Incidents in fridge-list order (not globally sorted)
+ */
+export function classifyAllFridges(
+  db: Database,
+  threshold: number,
+): Incident[] {
+  const incidents: Incident[] = [];
+  for (const fridge of listFridges(db)) {
+    const readings = getReadingsByFridge(db, fridge.branch, fridge.fridge);
+    incidents.push(...classifyAnomalies(readings, { threshold }));
+  }
+  return incidents;
+}
+
+function classifyFridge(
+  readings: readonly StoredReading[],
+  threshold: number,
+): {
+  incidents: Incident[];
+  status: FridgeStatus;
+  counts: Record<IncidentKind, number>;
+  latest: StoredReading | undefined;
+} {
+  const incidents = classifyAnomalies(readings, { threshold });
+  const counts: Record<IncidentKind, number> = {
+    gap: 0,
+    spike: 0,
+    sustained: 0,
+    error: 0,
+  };
+  for (const incident of incidents) {
+    counts[incident.kind] += 1;
+  }
+  return {
+    incidents,
+    status: statusFromCounts(counts),
+    counts,
+    latest: readings.length === 0 ? undefined : readings[readings.length - 1],
+  };
+}
+
+/**
+ * @param counts - Per-kind incident totals
+ * @returns Worst status on the fridge
+ */
+export function statusFromCounts(
+  counts: Pick<
+    Record<IncidentKind, number>,
+    "sustained" | "gap" | "error" | "spike"
+  >,
+): FridgeStatus {
+  if (counts.sustained > 0) {
+    return "critical";
+  }
+  if (counts.gap > 0 || counts.error > 0) {
+    return "warning";
+  }
+  if (counts.spike > 0) {
+    return "info";
+  }
+  return "ok";
+}
+
+function filterReadingsByTime(
+  readings: readonly StoredReading[],
+  from: string | undefined,
+  to: string | undefined,
+): StoredReading[] {
+  const fromBound = from === undefined ? undefined : expandBound(from, false);
+  const toBound = to === undefined ? undefined : expandBound(to, true);
+  return readings.filter((row) => {
+    if (fromBound !== undefined && row.recordedAt < fromBound) {
+      return false;
+    }
+    if (toBound !== undefined && row.recordedAt > toBound) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function expandBound(value: string, endOfDay: boolean): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return endOfDay ? `${value}T23:59:59` : `${value}T00:00:00`;
+  }
+  return value.replace(" ", "T");
+}

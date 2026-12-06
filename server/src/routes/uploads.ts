@@ -1,7 +1,7 @@
 import type { Database } from "better-sqlite3";
 import { Router } from "express";
 import {
-  ingestUploads,
+  ingestWeeklyUploads,
   previewUploads,
 } from "../controllers/uploads-controller.js";
 import { asyncHandler } from "../middleware/async-handler.js";
@@ -23,10 +23,10 @@ export function createUploadsRouter(db: Database): Router {
   );
 
   router.post(
-    "/",
+    "/weekly",
     uploadFiles,
     asyncHandler((req, res) => {
-      ingestUploads(db, req, res);
+      ingestWeeklyUploads(db, req, res);
     }),
   );
 

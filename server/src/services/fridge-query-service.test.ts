@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { Database } from "better-sqlite3";
+import { openDatabase } from "../db/connection.js";
+import { insertReadings } from "../db/repositories/readings-repo.js";
+import type { NormalizedEntry } from "../types/entry.js";
+import {
+  getFridgeReadings,
+  listFridgeSummaries,
+} from "./fridge-query-service.js";
+import { listIncidents } from "./incident-query-service.js";
+import { resetDemo } from "./demo-service.js";
+
+function entry(
+  partial: Pick<NormalizedEntry, "loggerId" | "branch" | "fridge"> & {
+    recordedAt: string;
+    tempC: number | null;
+    isError?: boolean;
+  },
+): NormalizedEntry {
+  return {
+    loggerId: partial.loggerId,
+    branch: partial.branch,
+    fridge: partial.fridge,
+    recordedAt: partial.recordedAt,
+    tempC: partial.tempC,
+    isError: partial.isError ?? false,
+  };
+}
+
+describe("fridge-query-service", () => {
+  let db: Database;
+
+  afterEach(() => {
+    db?.close();
+  });
+
+  function seed(): Database {
+    db = openDatabase(":memory:");
+    insertReadings(
+      db,
+      [
+        entry({
+          loggerId: "TL-0417",
+          branch: "Tel Aviv",
+          fridge: "Walk-in",
+          recordedAt: "2026-09-14T06:00:00",
+          tempC: 4.1,
+        }),
+        entry({
+          loggerId: "TL-0417",
+          branch: "Tel Aviv",
+          fridge: "Walk-in",
+          recordedAt: "2026-09-14T06:15:00",
+          tempC: 9.4,
+        }),
+        entry({
+          loggerId: "TL-0417",
+          branch: "Tel Aviv",
+          fridge: "Walk-in",
+          recordedAt: "2026-09-14T06:30:00",
+          tempC: 4.3,
+        }),
+        entry({
+          loggerId: "TL-0388",
+          branch: "Rishon Lezion",
+          fridge: "Cream Cakes",
+          recordedAt: "2026-09-14T06:00:00",
+          tempC: 4.6,
+        }),
+        entry({
+          loggerId: "TL-0388",
+          branch: "Rishon Lezion",
+          fridge: "Cream Cakes",
+          recordedAt: "2026-09-14T06:15:00",
+          tempC: 5.4,
+        }),
+        entry({
+          loggerId: "TL-0388",
+          branch: "Rishon Lezion",
+          fridge: "Cream Cakes",
+          recordedAt: "2026-09-14T06:30:00",
+          tempC: 6.3,
+        }),
+        entry({
+          loggerId: "TL-0388",
+          branch: "Rishon Lezion",
+          fridge: "Cream Cakes",
+          recordedAt: "2026-09-14T06:45:00",
+          tempC: 7.1,
+        }),
+        entry({
+          loggerId: "TL-0417",
+          branch: "Tel Aviv",
+          fridge: "Display 2",
+          recordedAt: "2026-09-17T06:00:00",
+          tempC: 3.7,
+        }),
+      ],
+      "test.csv",
+    );
+    return db;
+  }
+
+  it("ranks sustained ahead of spikes and keeps a moved logger on two keys", () => {
+    const database = seed();
+    const list = listFridgeSummaries(database, { threshold: 5 });
+    expect(list.map((row) => row.fridgeKey)).toEqual([
+      "Rishon Lezion::Cream Cakes",
+      "Tel Aviv::Walk-in",
+      "Tel Aviv::Display 2",
+    ]);
+    expect(list[0]?.status).toBe("critical");
+    expect(list[1]?.status).toBe("info");
+    expect(list[2]?.status).toBe("ok");
+  });
+
+  it("does not treat a 6.3 peak as a breach at threshold 7", () => {
+    const database = seed();
+    const incidents = listIncidents(database, {
+      threshold: 7,
+      branch: "Rishon Lezion",
+    });
+    expect(incidents.some((row) => row.peakTempC === 6.3)).toBe(false);
+  });
+
+  it("returns incidents and a time window on detail", () => {
+    const database = seed();
+    const detail = getFridgeReadings(database, "Tel Aviv", "Walk-in", {
+      from: "2026-09-14T06:15:00",
+      to: "2026-09-14T06:15:00",
+    });
+    expect(detail?.readings).toHaveLength(1);
+    expect(detail?.readings[0]?.tempC).toBe(9.4);
+
+    const incidents = listIncidents(database, {
+      threshold: 5,
+      kind: "spike",
+      branch: "tel aviv",
+    });
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]?.kind).toBe("spike");
+  });
+
+  it("resetDemo empties fridge list", () => {
+    const database = seed();
+    resetDemo(database);
+    expect(listFridgeSummaries(database)).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@
  * Bulk preview and persist. Sequential on this thread — weekly volume is ~3k
  * rows, so worker threads would add SQLite/connection complexity without UX gain.
  */
+import path from "node:path";
 import type { Database } from "better-sqlite3";
 import { insertReadings } from "../db/repositories/readings-repo.js";
 import { parseFile } from "../parse/parse-file.js";
@@ -12,10 +13,17 @@ import type {
   IngestResult,
   PreviewFileResult,
   PreviewResult,
-  UploadAssignments,
   UploadFile,
 } from "../types/upload.js";
-import { normalizeEntries } from "../util/normalize.js";
+import {
+  findCatalogBranch,
+  isCatalogAssignment,
+} from "../util/branch-catalog.js";
+import {
+  normalizeLoggerId,
+  normalizeEntries,
+  normalizeName,
+} from "../util/normalize.js";
 
 type PreparedFile = {
   filename: string;
@@ -24,6 +32,29 @@ type PreparedFile = {
   skipped: PreviewFileResult["skipped"];
   rejected: IngestFileResult["rejected"];
 };
+
+/** Fridge + logger Summer picked for one weekly raw file. */
+export type WeeklyFileAssignment = {
+  fridge: string;
+  loggerId: string;
+};
+
+export type WeeklyAssignments = Readonly<Record<string, WeeklyFileAssignment>>;
+
+/**
+ * Strips directory components from an upload filename so assignment keys
+ * cannot be confused with path-like `originalname` values.
+ *
+ * @param originalFilename - Multer `originalname`
+ * @returns Basename, or empty when the name is `.` / `..`
+ */
+export function sanitizeUploadFilename(originalFilename: string): string {
+  const base = path.basename(originalFilename.split("\0").join("").trim());
+  if (base.length === 0 || base === "." || base === "..") {
+    return "";
+  }
+  return base;
+}
 
 /**
  * Parses every file and reports combined vs raw. Does not write the database.
@@ -39,16 +70,20 @@ export function previewFiles(files: readonly UploadFile[]): PreviewResult {
 
   const results: PreviewFileResult[] = [];
   for (const file of files) {
-    const parsed = parseFile(file.buffer, file.originalFilename);
+    const filename = requireFilename(file);
+    if (filename === undefined) {
+      return { ok: false, reason: "Invalid filename" };
+    }
+    const parsed = parseFile(file.buffer, filename);
     if (!parsed.ok) {
       return {
         ok: false,
         reason: parsed.reason,
-        filename: file.originalFilename,
+        filename,
       };
     }
     results.push({
-      filename: file.originalFilename,
+      filename,
       kind: parsed.kind,
       rowCount: parsed.rows.length,
       skipped: parsed.skipped,
@@ -58,64 +93,74 @@ export function previewFiles(files: readonly UploadFile[]): PreviewResult {
 }
 
 /**
- * Parses the whole batch first. Any unreadable file or raw file without
- * identity returns `{ ok: false }` and writes nothing. Combined files ignore
- * `assignments` (including a historical spreadsheet used to backfill). Persist
- * runs in one outer transaction. There is no date window — older timestamps
- * store as older readings; duplicates follow first-write-wins.
+ * Weekly location form: every file must be raw. Identity comes from the form
+ * (branch field + per-file fridge/logger) and must exist in the catalog.
  *
  * @param db - Open database
  * @param files - Multipart attachments
- * @param assignments - Filename → identity for raw dumps
- * @returns Totals plus per-file counts, or a batch-level reason
+ * @param branch - City chosen as step one
+ * @param assignments - Filename → fridge + logger
  */
-export function ingestFiles(
+export function ingestWeekly(
   db: Database,
   files: readonly UploadFile[],
-  assignments: UploadAssignments,
+  branch: string,
+  assignments: WeeklyAssignments,
 ): IngestResult {
   if (files.length === 0) {
     return { ok: false, reason: "Upload at least one CSV or Excel file" };
+  }
+
+  const catalogBranch = findCatalogBranch(branch);
+  if (catalogBranch === undefined) {
+    return { ok: false, reason: "Unknown branch" };
   }
 
   const prepared: PreparedFile[] = [];
   const missingAssignments: string[] = [];
 
   for (const file of files) {
-    const parsed = parseFile(file.buffer, file.originalFilename);
+    const filename = requireFilename(file);
+    if (filename === undefined) {
+      return { ok: false, reason: "Invalid filename" };
+    }
+    const parsed = parseFile(file.buffer, filename);
     if (!parsed.ok) {
+      return { ok: false, reason: parsed.reason, filename };
+    }
+    if (parsed.kind !== "raw") {
       return {
         ok: false,
-        reason: parsed.reason,
-        filename: file.originalFilename,
+        reason: "This upload only accepts logger dumps (time and temperature).",
+        filename,
       };
     }
 
-    if (parsed.kind === "raw") {
-      const identity = assignments[file.originalFilename];
-      if (identity === undefined) {
-        missingAssignments.push(file.originalFilename);
-        continue;
-      }
-      const rawRows = stampIdentity(parsed.rows, identity);
-      const { entries, rejected } = normalizeEntries(rawRows);
-      prepared.push({
-        filename: file.originalFilename,
-        kind: "raw",
-        entries,
-        skipped: parsed.skipped,
-        rejected: rejected.map((row) => ({
-          index: row.index,
-          reason: row.reason,
-        })),
-      });
+    const picked = assignments[filename];
+    if (picked === undefined) {
+      missingAssignments.push(filename);
       continue;
     }
+    if (
+      !isCatalogAssignment(catalogBranch.name, picked.fridge, picked.loggerId)
+    ) {
+      return {
+        ok: false,
+        reason: `Logger ${picked.loggerId} is not assigned to ${catalogBranch.name} / ${picked.fridge}`,
+        filename,
+      };
+    }
 
-    const { entries, rejected } = normalizeEntries(parsed.rows);
+    const identity = catalogIdentity(
+      catalogBranch.name,
+      picked.fridge,
+      picked.loggerId,
+    );
+    const rawRows = stampIdentity(parsed.rows, identity);
+    const { entries, rejected } = normalizeEntries(rawRows);
     prepared.push({
-      filename: file.originalFilename,
-      kind: "combined",
+      filename,
+      kind: "raw",
       entries,
       skipped: parsed.skipped,
       rejected: rejected.map((row) => ({
@@ -128,12 +173,88 @@ export function ingestFiles(
   if (missingAssignments.length > 0) {
     return {
       ok: false,
-      reason:
-        "Raw files need branch, logger, and fridge before they can be stored",
+      reason: "Raw files need fridge and logger before they can be stored",
       missingAssignments,
     };
   }
 
+  return persistPrepared(db, prepared);
+}
+
+/**
+ * Combined spreadsheet ingest for `npm run seed` (and a future nice-to-have
+ * historical form). Not mounted as an HTTP route. Raw logger dumps are rejected.
+ *
+ * @param db - Open database
+ * @param files - Combined CSV/Excel attachments
+ */
+export function ingestHistorical(
+  db: Database,
+  files: readonly UploadFile[],
+): IngestResult {
+  if (files.length === 0) {
+    return { ok: false, reason: "Upload at least one CSV or Excel file" };
+  }
+
+  const prepared: PreparedFile[] = [];
+  for (const file of files) {
+    const filename = requireFilename(file);
+    if (filename === undefined) {
+      return { ok: false, reason: "Invalid filename" };
+    }
+    const parsed = parseFile(file.buffer, filename);
+    if (!parsed.ok) {
+      return { ok: false, reason: parsed.reason, filename };
+    }
+    if (parsed.kind !== "combined") {
+      return {
+        ok: false,
+        reason:
+          "Historical ingest only accepts combined spreadsheets (logger, branch, fridge, time, temp).",
+        filename,
+      };
+    }
+    const { entries, rejected } = normalizeEntries(parsed.rows);
+    prepared.push({
+      filename,
+      kind: "combined",
+      entries,
+      skipped: parsed.skipped,
+      rejected: rejected.map((row) => ({
+        index: row.index,
+        reason: row.reason,
+      })),
+    });
+  }
+
+  return persistPrepared(db, prepared);
+}
+
+/**
+ * @param files - Incoming multipart files
+ * @returns Sanitized copies; drops files whose names cannot be used as keys
+ */
+export function sanitizeUploadFiles(
+  files: readonly UploadFile[],
+): UploadFile[] {
+  return files.flatMap((file) => {
+    const originalFilename = sanitizeUploadFilename(file.originalFilename);
+    if (originalFilename.length === 0) {
+      return [];
+    }
+    return [{ buffer: file.buffer, originalFilename }];
+  });
+}
+
+function requireFilename(file: UploadFile): string | undefined {
+  const filename = sanitizeUploadFilename(file.originalFilename);
+  return filename.length === 0 ? undefined : filename;
+}
+
+function persistPrepared(
+  db: Database,
+  prepared: readonly PreparedFile[],
+): IngestResult {
   const fileResults: IngestFileResult[] = [];
   let inserted = 0;
   let skippedDuplicates = 0;
@@ -156,6 +277,18 @@ export function ingestFiles(
   persist();
 
   return { ok: true, inserted, skippedDuplicates, files: fileResults };
+}
+
+function catalogIdentity(
+  branch: string,
+  fridge: string,
+  loggerId: string,
+): FileIdentity {
+  return {
+    branch: normalizeName(branch),
+    fridge: normalizeName(fridge),
+    loggerId: normalizeLoggerId(loggerId),
+  };
 }
 
 /**
