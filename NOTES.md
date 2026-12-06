@@ -38,6 +38,7 @@
 - **Runtime LLM/Ollama inference:** Thresholds, durations, and unit conversions must be deterministic without requiring local model downloads.
 - **Heavy list virtualization:** At ~3,000 rows across ~36–48 fridges (~672 rows/week per fridge), simple pagination is faster and simpler.
 - **100% test coverage:** Targeted unit tests cover domain edge cases instead of boilerplate UI tests.
+- **Persisted incidents table:** Not in the initial ask. Readings are the source of truth; `classifyAnomalies` runs at query time with the inspector’s `threshold`. If we later store incidents, we can backfill from historical `readings` — nothing is lost.
 
 ## Gotchas & Data Used for Inference
 
@@ -76,6 +77,8 @@
 - **Sustained breach vs. spike vs. gap classification:** Prevents delivery spikes from hiding slow failures or dead loggers.
 - **Idempotent ingestion + CSV/print export:** Safe re-uploads and fast inspector reporting.
 - **Picker only when metadata is missing:** Raw logger files (time + temp) use the ordered branch → logger/fridge list before rows are stored. A combined sheet that already has those columns skips that step.
+- **Logger cadence 15 minutes; duration is sample endpoints:** Until Summer confirms cadence, a **gap** is any adjacent pair farther than 15 minutes (`06:15` → `08:30`). A 30-minute jump is one missed beat — that is a reporting gap, not the definition of a temperature incident. **Sustained** is about consecutive samples above threshold (or a high with no confirmed recovery), not “warm for ≥30 minutes.” Incident `durationMs` is last timestamp minus first in the episode (a one-sample spike or `ERR` is `0`). Exact `threshold` is not a breach (`tempC > threshold`).
+- **Incidents are derived, not stored:** Classification was left out of SQLite because the MVP ask is inspectable readings plus on-demand “what exceeded 5°C / 7°C?”. Changing threshold must not require re-ingest. A later `incidents` table can be backfilled from `readings`.
 
 ## Questions to Ask Summer Before Going Live
 
