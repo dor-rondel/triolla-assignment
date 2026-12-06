@@ -1,0 +1,6 @@
+Fridge,Temp,Time,Branch,Logger
+Dairy,3.8,2026-09-14 06:00,Jerusalem,TL-0512
+Dairy,38.3,14/09/2026 06:00,haifa,tl-0231
+Dairy,ERR,14/09/2026 06:30,Haifa,TL-0231
+Walk-in,9.4,2026-09-14 06:15,Tel Aviv,TL-0417
+Display 2,3.7,2026-09-17 06:00,tel aviv,TL-0417

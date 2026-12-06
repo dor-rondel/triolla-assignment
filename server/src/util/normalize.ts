@@ -14,7 +14,7 @@ import type {
   NormalizeRowResult,
   RawEntry,
   TemperatureUnit,
-} from "../models/entry.js";
+} from "../types/entry.js";
 
 /** Values at or above freezing-in-°F are treated as Fahrenheit when `unit` is omitted. */
 export const FAHRENHEIT_INFERENCE_MIN = 32;

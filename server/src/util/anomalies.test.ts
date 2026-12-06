@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NormalizedEntry } from "../models/entry.js";
+import type { NormalizedEntry } from "../types/entry.js";
 import { classifyAnomalies } from "./anomalies.js";
 import { DEFAULT_THRESHOLD, EXPECTED_INTERVAL_MS } from "./constants.js";
 

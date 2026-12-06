@@ -5,7 +5,7 @@ import {
   normalizeEntries,
   normalizeEntry,
 } from "./normalize.js";
-import type { RawEntry } from "../models/entry.js";
+import type { RawEntry } from "../types/entry.js";
 
 function raw(overrides: Partial<RawEntry> = {}): RawEntry {
   return {

@@ -1,5 +1,5 @@
 import type { Database } from "better-sqlite3";
-import type { NormalizedEntry, StoredReading } from "../../models/entry.js";
+import type { NormalizedEntry, StoredReading } from "../../types/entry.js";
 
 /**
  * How many rows {@link insertReadings} wrote versus skipped as duplicates.

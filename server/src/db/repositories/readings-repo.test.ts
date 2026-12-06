@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Database } from "better-sqlite3";
-import type { NormalizedEntry } from "../../models/entry.js";
+import type { NormalizedEntry } from "../../types/entry.js";
 import { migrate } from "../migrate.js";
 import { openDatabase } from "../connection.js";
 import {
