@@ -35,11 +35,11 @@ GitHub Actions runs these on pull requests and pushes to `main`:
 - **Messy file handling:** Fahrenheit-to-Celsius conversion, `ERR` readings, ISO & `DD/MM/YYYY` dates, out-of-order rows, name normalization (`tel aviv` -> `Tel Aviv`), and idempotent deduplication.
 - **Anomaly classification:** Separates sustained warming breaches, single-reading door-open spikes, and reporting time gaps.
 - **Logger relocation tracking:** Each reading stores its own branch and fridge, so a moved logger does not merge histories.
-- **Upload & export:** A raw logger file is time and temperature. Summer picks a branch, then a logger and fridge from the short list for that branch. Exports cover inspector reports and cleaned data (CSV or print/PDF).
+- **Bulk upload (replaces the Excel paste):** Drop every emailed `.csv` / `.xlsx` / `.xls` in one go. Combined sheets already have branch/logger/fridge — the same path backfills a historical spreadsheet she already has. A raw logger file is time and temperature only — pick a branch, then a logger and fridge from the short list for that file. The dashboard filters and inspector CSV are the spreadsheet going forward.
 
 ## Local database
 
-SQLite is one file, `server/data/app.db` (override with `SQLITE_PATH`). There is no username, password, or connection string. The `readings` table is created when that file is opened. The API does not open it yet; `npm test` covers the schema and repository in memory.
+SQLite is one file, `server/data/app.db` (override with `SQLITE_PATH`). There is no username, password, or connection string. `npm run dev` opens that file and creates `readings` if needed. After a manual upload you can inspect the file, then delete it to start empty. Automated tests use an in-memory database.
 
 ## Repo Layout
 
