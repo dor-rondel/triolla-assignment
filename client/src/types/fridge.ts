@@ -11,6 +11,7 @@ export type FridgeStatus = "critical" | "warning" | "info" | "ok";
  *
  * @property fridgeKey - `branch::fridge` (encode in URLs)
  * @property latestTempC - Celsius, or `null` when the latest sample is `ERR` / missing
+ * @property peakTempC - Highest healthy Celsius in the series, or `null` when none
  */
 export type FridgeSummary = {
   fridgeKey: string;
@@ -19,6 +20,7 @@ export type FridgeSummary = {
   status: FridgeStatus;
   latestTempC: number | null;
   latestRecordedAt: string | null;
+  peakTempC: number | null;
   readingCount: number;
   sustainedCount: number;
   gapCount: number;
@@ -45,6 +47,8 @@ export type FridgeListParams = {
   branch?: string;
   status?: FridgeStatus;
   incidentType?: IncidentType;
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 };

@@ -10,6 +10,7 @@ export type FridgeStatus = "critical" | "warning" | "info" | "ok";
  *
  * @property fridgeKey - `branch::fridge` (encode in URLs)
  * @property status - sustained → critical; gap/ERR → warning; spike → info
+ * @property peakTempC - Highest healthy Celsius in the series; `null` if none
  */
 export type FridgeSummary = {
   fridgeKey: string;
@@ -18,6 +19,7 @@ export type FridgeSummary = {
   status: FridgeStatus;
   latestTempC: number | null;
   latestRecordedAt: string | null;
+  peakTempC: number | null;
   readingCount: number;
   sustainedCount: number;
   gapCount: number;

@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { cn } from "../../lib/cn";
 
 export type DataRowColumn<T> = {
@@ -13,6 +14,8 @@ export type ResponsiveListProps<T> = {
   columns: readonly DataRowColumn<T>[];
   getKey: (item: T) => string;
   renderCard: (item: T) => ReactNode;
+  rowTo?: (item: T) => string;
+  rowClassName?: (item: T) => string | undefined;
   className?: string;
 };
 
@@ -22,12 +25,16 @@ export type ResponsiveListProps<T> = {
  * @param props.items - Row data (not mutated)
  * @param props.columns - Desktop headers and cells
  * @param props.renderCard - Mobile card for one item
+ * @param props.rowTo - Optional detail path; desktop rows become links
+ * @param props.rowClassName - Optional status tint on the desktop row
  */
 export function ResponsiveList<T>({
   items,
   columns,
   getKey,
   renderCard,
+  rowTo,
+  rowClassName,
   className,
 }: ResponsiveListProps<T>): ReactElement {
   return (
@@ -50,22 +57,44 @@ export function ResponsiveList<T>({
             </div>
           ))}
         </div>
-        {items.map((item) => (
-          <DataRow
-            key={getKey(item)}
-            columns={columns.length}
-            className="border-b border-border"
-          >
-            {columns.map((column) => (
-              <div
-                key={column.key}
-                className={cn("min-w-0 tabular-nums", column.className)}
+        {items.map((item) => {
+          const cells = columns.map((column) => (
+            <div
+              key={column.key}
+              className={cn("min-w-0 tabular-nums", column.className)}
+            >
+              {column.render(item)}
+            </div>
+          ));
+          const rowClass = cn("border-b border-border", rowClassName?.(item));
+          const href = rowTo?.(item);
+          if (href !== undefined) {
+            return (
+              <Link
+                key={getKey(item)}
+                to={href}
+                className={cn(
+                  "grid items-center gap-x-4 px-4 py-3 hover:brightness-[0.98]",
+                  rowClass,
+                )}
+                style={{
+                  gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
+                }}
               >
-                {column.render(item)}
-              </div>
-            ))}
-          </DataRow>
-        ))}
+                {cells}
+              </Link>
+            );
+          }
+          return (
+            <DataRow
+              key={getKey(item)}
+              columns={columns.length}
+              className={rowClass}
+            >
+              {cells}
+            </DataRow>
+          );
+        })}
       </div>
     </div>
   );

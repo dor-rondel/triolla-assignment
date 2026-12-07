@@ -23,7 +23,7 @@ export function fetchCatalog(
 /**
  * `GET /api/fridges`. Unset filters are omitted so the server applies page/limit defaults.
  *
- * @param filters - Threshold, branch, status, incidentType, and paging. Empty values are omitted
+ * @param filters - Threshold, branch, status, incidentType, dates, and paging. Empty values are omitted
  * @param signal - Abort signal from Query
  */
 export function fetchFridges(
@@ -35,6 +35,8 @@ export function fetchFridges(
     branch: filters.branch,
     status: filters.status,
     incidentType: filters.incidentType,
+    from: filters.from,
+    to: filters.to,
     page: filters.page,
     limit: filters.limit,
   });

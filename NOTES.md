@@ -26,7 +26,7 @@
 - Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, per-reading branch/fridge (so a moved logger does not merge histories), and idempotent deduplication.
 - Anomaly detection with a **configurable threshold** (default `5.0°C`, e.g., `7.0°C`) separating sustained breaches/warming, single-reading door-open spikes, and reporting gaps.
 - Reusable UI primitive set (`PageShell`, `Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`, `FilterBar`) powering a mobile-first dashboard grouped by fridge (incident-tinted cards, additive branch + incident-kind filters), a fridge detail **page** (chart + timeline), weekly upload, and print CSS. No dedicated `/incidents` route in this pass.
-- ~3,000-row synthetic seed dataset, messy sample files, focused unit tests, and GitHub Actions CI.
+- ~3-month synthetic seed (dense last week + hourly history), messy sample files, focused unit tests, and GitHub Actions CI.
 - **Inspector & cleaned data export:** Downloadable CSV exports (both cleaned normalized readings and Ministry of Health breach/incident summaries) plus a clean print/PDF layout (`@media print`).
 
 ### Out of Scope
@@ -45,25 +45,26 @@
 ## Gotchas & Data Used for Inference
 
 - **Fahrenheit readings (`TL-0231`, Haifa):**
-  - _Data:_ `TL-0231 | Haifa Dairy | 14/09/2026 06:00 | 38.3` and `14/09/2026 06:15 | 39.0`.
+  - _Data:_ last week `01/12/2026 06:00 | 38.3` and `06:15 | 39.0`; history copy on `2026-09-14`.
   - _Inference:_ Normal fridge Celsius readings are `3.5`–`9.4°C`; `38.3` and `39.0` correspond to `~3.5°C` and `~3.9°C` in Fahrenheit. Convert `(F - 32) * 5 / 9` with manual override support.
 - **Sensor error readings (`TL-0231`, Haifa):**
-  - _Data:_ `TL-0231 | Haifa Dairy | 14/09/2026 06:30 | ERR`.
+  - _Data:_ last week `01/12/2026 06:30 | ERR` (also `2026-09-14 07:00` in history).
   - _Inference:_ Failed sensor reading—must not crash ingestion or parse as `0°C`. Record as an error reading.
 - **Mixed dates & out-of-order rows (`TL-0231`, `TL-0417`, `TL-0388`):**
-  - _Data:_ `2026-09-14 06:00` (ISO) vs. `14/09/2026 06:00` (`DD/MM/YYYY`), plus `TL-0417` rows ordered `06:15`, `06:30`, `05:45`.
+  - _Data:_ last-week ISO vs. `01/12/2026 06:00` (`DD/MM/YYYY`) on Haifa; fixtures still cover out-of-order `TL-0417` stamps.
   - _Inference:_ Normalize both formats to canonical timestamps and sort chronologically per series before gap/duration checks.
 - **Name casing & logger relocation (`TL-0417`, Tel Aviv):**
-  - _Data:_ `TL-0417 | Tel Aviv Walk-in | 2026-09-14 06:00 | 4.1` vs. `TL-0417 | tel aviv Display 2 | 2026-09-17 06:00 | 3.7`.
+  - _Data:_ Walk-in most days; `2026-10-01`–`2026-10-03` as `tel aviv` / `Display 2`. Widen From/To into October to see the split histories.
   - _Inference:_ Normalize branch/fridge casing (`tel aviv` -> `Tel Aviv`). Each stored reading keeps its own branch and fridge, so moving `TL-0417` keeps `Walk-in` and `Display 2` histories separate. There is no assignment timeline.
 - **Duplicate rows (`TL-0512`, Jerusalem):**
-  - _Data:_ `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` appears twice.
+  - _Data:_ `TL-0512 | Jerusalem Dairy | 2026-12-03 06:15` appears twice (history copy on `2026-09-14`).
   - _Inference:_ Deduplicate via unique `(logger_id, recorded_at)` so re-uploads never double-count readings or durations. The first stored row wins; a later file does not overwrite temperature or fridge.
 - **Time gaps (`TL-0512`, Jerusalem):**
-  - _Data:_ `TL-0512 | Jerusalem Dairy | 2026-09-14 06:15 | 3.9` -> `2026-09-14 08:30 | 4.0`.
+  - _Data:_ last week `2026-12-03 06:15` -> `08:30` (history copy `2026-09-14 07:00`–`08:00` skipped).
   - _Inference:_ Standard interval is 15 min; a 2h 15m jump indicates missing logger data and should be flagged as a gap.
+- **Several incident kinds on one fridge:** Classification records every episode (ERR, gap, spike, sustained). The card tint / `StatusBadge` is the **worst** rank (sustained → gap/ERR → spike). Non-zero counts still show as extra pills. Default week: `TL-0417` spike+ERR, `TL-0233` ERR+sustained, `TL-1301` ERR+spike+gap. Healthy cards (e.g. Tel Aviv Display 2, Jerusalem Pastry) stay `ok` in 1–7 Dec.
 - **Single spike vs. sustained warming (`TL-0417` vs. `TL-0388`):**
-  - _Data:_ `TL-0417` goes `4.1 -> 9.4 -> 4.3` (15-min door opening), whereas `TL-0388` (`Rishon LeZion Cream cakes`) rises `4.6 -> 5.4 -> 6.3 -> 7.1`.
+  - _Data:_ last week `TL-0417` `4.1 -> 9.4 -> 4.3`; `TL-0388` on `2026-12-02` `4.6 -> 5.4 -> 6.3 -> 7.1`.
   - _Inference:_ Single-reading spike that recovers = benign door opening; consecutive rises / sustained readings above threshold = warming incident.
 
 ## Decisions Made Without Asking Summer
@@ -82,9 +83,9 @@
 - **All-or-nothing on a failed _file_, not a failed _row_:** A bad line inside a file is still skipped and siblings persist (keep / reject / never silent). A raw file with no picker values, or any file that cannot be parsed, fails the **whole batch** and writes nothing. Incomplete identity is a required-field submit — persisting 11 branches would look like a complete week and lie in gap/health views. An unreadable file is the weaker case (junk PDF in the email pile); we still fail the batch for now because (1) preview is the parse gate, (2) first-write-wins makes “fix one file, re-POST the same pile” safe, (3) a phone UI does not yet have per-file retry. Revisit parse failures when the upload screen can list which attachment failed; do not relax the assignment rule.
 - **Historical spreadsheet backfill is deferred:** `ingestHistorical` remains for seed/demo. A UI form that posts a combined sheet is a later nice-to-have, not mixed into the weekly location form.
 - **Picker only when metadata is missing:** Raw logger files (time + temp) use the ordered branch → logger/fridge list before rows are stored. A combined sheet that already has those columns skips that step.
-- **Ingest stays on the request thread (no worker threads / child processes):** This is deliberate, not a missing backend pattern. Weekly volume is ~3k rows across ~12 dumps. SheetJS + normalize + one SQLite connection is well under a second on a laptop. `better-sqlite3` is synchronous and already used from a single connection; workers would copy buffers, open a second handle (or RPC), and complicate errors without changing wait time on a phone. Offload only if a later dump is large enough to block `GET /api/health`.
+- **Ingest stays on the request thread (no worker threads / child processes):** This is deliberate, not a missing backend pattern. A weekly dump is still small; seed history is larger but CLI-only. SheetJS + normalize + one SQLite connection is fine on a laptop. `better-sqlite3` is synchronous and already used from a single connection; workers would copy buffers, open a second handle (or RPC), and complicate errors without changing wait time on a phone. Offload only if a later dump is large enough to block `GET /api/health`.
 - **CSV and XLSX via SheetJS:** The prompt never named a file type. Branch dumps are typically CSV; Summer’s weekly paste is Excel. We accept `.csv`, `.xlsx`, and `.xls` through one reader (`xlsx`) instead of adding PapaParse or inventing a custom format. JSON/PDF and headerless “first two columns” files are out of scope.
-- **Logger cadence 15 minutes; duration is sample endpoints:** Until Summer confirms cadence, a **gap** is any adjacent pair farther than 15 minutes (`06:15` → `08:30`). A 30-minute jump is one missed beat — that is a reporting gap, not the definition of a temperature incident. **Sustained** is about consecutive samples above threshold (or a high with no confirmed recovery), not “warm for ≥30 minutes.” Incident `durationMs` is last timestamp minus first in the episode (a one-sample spike or `ERR` is `0`). Exact `threshold` is not a breach (`tempC > threshold`).
+- **Logger cadence 15 minutes; duration is sample endpoints:** Until Summer confirms cadence, a **gap** is any adjacent pair farther than 15 minutes (`06:15` → `08:30`), except the overnight pause from the last evening sample (~21:45) to the next 06:00. A 30-minute jump is one missed beat — that is a reporting gap, not the definition of a temperature incident. **Sustained** is about consecutive samples above threshold (or a high with no confirmed recovery), not “warm for ≥30 minutes.” Incident `durationMs` is last timestamp minus first in the episode (a one-sample spike or `ERR` is `0`). Exact `threshold` is not a breach (`tempC > threshold`).
 - **Incidents are derived, not stored:** Classification was left out of SQLite because the MVP ask is inspectable readings plus on-demand “what exceeded 5°C / 7°C?”. Changing threshold must not require re-ingest. A later `incidents` table can be backfilled from `readings`.
 - **One bakery per city; several fridges and loggers per location:** `branch` is the city (Haifa, Tel Aviv, …). A location is not a single fridge. Catalog shape is location → fridges → `loggerIds[]` (multiple loggers on one fridge are allowed).
 - **One ingest UI: per-location, multi-fridge, raw logger files:** Not two forms. Location first (12 optional passes), then fridge rows with a file slot per logger — that **narrows** lists. Combined historical upload is deferred (see Out of Scope). A combined sheet must not be posted as a weekly Haifa file (that would stamp every row as Haifa).
@@ -93,7 +94,8 @@
 - **HTTP inputs are trimmed, length-capped, and schema-checked:** Multipart `branch` / assignments, query `threshold` / dates / enums, and `fridgeKey` are Zod-validated. Filenames are reduced to `basename` so a path in `originalname` cannot be used as an assignment key. Unknown catalog triples are 422, not stored.
 - **Fridge detail is a full page (`/fridges/:fridgeKey`), not a modal or sheet:** Native back, room for the chart, shareable URL with `threshold` / week chips. A bottom sheet would clip the series and fight the phone back button.
 - **Fridge-list paging is on the API; readings are not:** `GET /api/fridges` will return `{ fridges, total, page, limit }`. Classification still walks every fridge then slices (payload/UI win, not query-cost). Cursor pagination is skipped — sort is stable (status → branch → fridge). Readings stay `from`/`to` week chips.
-- **Incidents on the dashboard, additive filters:** No `/incidents` screen. Cards use `StatusBadge` token tints. Filter pills: All, Sustained, Gaps, Sensor ERR, Door-open, Healthy. Kind is “has this incident” (`kind=gap` keeps a fridge that also spiked). `branch` AND `kind` (Healthy uses `status=ok`). `warning` status is not the incident filter — it lumps gap and `ERR`.
+- **Incidents on the dashboard, additive filters:** No `/incidents` screen. Cards use `StatusBadge` token tints. Filter pills: All, Sustained, Gaps, Sensor ERR, Door-open, Healthy. Kind is “has this incident” (`incidentType=gap` keeps a fridge that also spiked). `branch` AND `incidentType` (Healthy uses `status=ok`). `warning` status is not the incident filter — it lumps gap and `ERR`.
+- **Dashboard dates + 0–10°C “too warm above”:** Default From/To is the last week of seed (`2026-12-01`–`2026-12-07`). `GET /api/fridges` classifies only that window, so Healthy means clean in-range (not “never in history”). Threshold is the breach cutoff, not a hide-healthy filter. Selector is 0–10°C integers; swap for a free input if Summer needs >10°C. Cards show kind counts (and a Healthy pill when ok) — no duplicate worst-status chip.
 - **Client state split:** TanStack Query for catalog / fridge list / detail / mutations (no persist). Dashboard filters + page in the URL. Upload wizard is component `useState` (no form Context, no react-hook-form). No optimistic list after ingest — all-or-nothing write would lie. Inline Banner, not toasts.
 - **Tailwind 4 `@theme` in `client/src/index.css`:** Warm cream/stone surfaces plus semantic `--color-critical|warning|info|ok`. Card tints reuse those tokens only. `pb-safe` / `viewport-fit=cover` for a phone home indicator. Print CSS hides chrome.
 
@@ -105,7 +107,7 @@ Still fine to ship FE against this API; fix only if a screen blocks.
 - **No export endpoints.** Inspector CSV/Excel was deferred; print CSS on the client is the short path.
 - **`/api` only works through the Vite proxy** in `npm run dev`. No CORS headers; no Express `static` for `client/dist`. `vite preview` / opening the built HTML alone will miss the API.
 - **Catalog fill-in:** NOTES hardware is real; remaining cities/loggers in `BRANCH_CATALOG` are take-home stand-ins.
-- **Readings date filter** is in-memory in the query service (~3k rows). Fine until retention grows.
+- **Readings date filter** is in-memory in the query service. Default week is a few thousand points; widening to three months is still laptop-scale.
 - **Weekly form vs seed:** dashboard demos need `npm run seed`; the UI cannot load `combined-week.csv`.
 - **Time spent / truncated Summer questions** in this file still need a human pass.
 - **Multer caps:** 50 files, 10MB each — show the 400 message in the upload banner.

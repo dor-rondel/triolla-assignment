@@ -194,6 +194,23 @@ describe("classifyAnomalies", () => {
     ).toBe(true);
   });
 
+  it("keeps a door-open spike and a later ERR as two incidents", () => {
+    const incidents = classifyAnomalies([
+      atMinute(0, { tempC: 4.1 }),
+      atMinute(15, { tempC: 9.4 }),
+      atMinute(30, { tempC: 4.3 }),
+      atMinute(45, { tempC: null, isError: true }),
+    ]);
+
+    expect(incidents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "spike", peakTempC: 9.4 }),
+        expect.objectContaining({ kind: "error", peakTempC: null }),
+      ]),
+    );
+    expect(incidents).toHaveLength(2);
+  });
+
   it("treats two consecutive highs then recovery as sustained, not a spike", () => {
     const incidents = classifyAnomalies([
       atMinute(0, { tempC: 4.1 }),
@@ -209,6 +226,29 @@ describe("classifyAnomalies", () => {
         endedAt: "2026-09-14T06:30:00",
         peakTempC: 6.2,
         readingCount: 2,
+      }),
+    ]);
+  });
+
+  it("does not flag overnight 21:45 → next 06:00 as a gap", () => {
+    expect(
+      classifyAnomalies([
+        entry({ recordedAt: "2026-12-01T21:45:00", tempC: 3.8 }),
+        entry({ recordedAt: "2026-12-02T06:00:00", tempC: 3.7 }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("still flags a missed morning after overnight (21:45 → 08:30)", () => {
+    const incidents = classifyAnomalies([
+      entry({ recordedAt: "2026-12-01T21:45:00", tempC: 3.8 }),
+      entry({ recordedAt: "2026-12-02T08:30:00", tempC: 3.7 }),
+    ]);
+    expect(incidents).toEqual([
+      expect.objectContaining({
+        kind: "gap",
+        startedAt: "2026-12-01T21:45:00",
+        endedAt: "2026-12-02T08:30:00",
       }),
     ]);
   });

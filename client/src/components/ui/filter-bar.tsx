@@ -8,7 +8,7 @@ export type FilterBarProps = {
 };
 
 /**
- * Horizontally scrolling filter pills on a phone.
+ * Wrapping filter pills. Chips stay full-size; the row wraps on a phone instead of scrolling.
  *
  * @param props.label - Accessible name for the row
  * @param props.children - Usually `Button variant="chip"`
@@ -22,10 +22,7 @@ export function FilterBar({
     <div
       role="toolbar"
       aria-label={label}
-      className={cn(
-        "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        className,
-      )}
+      className={cn("flex flex-wrap gap-2", className)}
     >
       {children}
     </div>

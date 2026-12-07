@@ -61,7 +61,7 @@ export const filenameSchema = sanitizedString.pipe(
 export const thresholdQuerySchema = z.coerce
   .number({ invalid_type_error: "threshold must be a number" })
   .finite()
-  .gt(0)
+  .gte(0)
   .lte(40);
 
 /**

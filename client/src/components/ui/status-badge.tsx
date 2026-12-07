@@ -33,7 +33,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-medium",
+        "inline-flex shrink-0 whitespace-nowrap min-h-7 items-center rounded-full px-2.5 text-xs font-medium",
         STATUS_CLASS[status],
         className,
       )}

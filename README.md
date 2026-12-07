@@ -39,7 +39,7 @@ GitHub Actions runs these on pull requests and pushes to `main`:
 
 ## Sample data
 
-`npm run seed -w server` writes [`sample-data/combined-week.csv`](sample-data/combined-week.csv) (~3k combined rows) plus small raw dumps, then loads the combined week into `server/data/app.db` (first-write-wins). That combined-file path is for seed/demo only — the app UI is weekly per-location upload. `POST /api/demo/reset` wipes readings only; run seed again to reload.
+`npm run seed` writes [`sample-data/combined-week.csv`](sample-data/combined-week.csv) (~Sep 8–Dec 7 2026, 15-minute samples 06:00–22:00) plus small raw dumps, then wipes and loads SQLite (first-write-wins). The dashboard defaults to **1–7 Dec 2026**, which already mixes healthy fridges with spikes, sustained warming, gaps, and `ERR`. Widen From/To for older months. Combined-file ingest is seed/demo only — the app UI is weekly per-location upload. `POST /api/demo/reset` wipes readings only; run seed again to reload.
 
 ## Local database
 

@@ -1,5 +1,5 @@
 /**
- * Writes sample-data files and loads the combined week into SQLite (seed only;
+ * Writes sample-data files and loads the combined history into SQLite (seed only;
  * the app UI is weekly per-location upload).
  *
  * Usage: `npm run seed -w server`
@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveDbPath } from "../src/config.js";
 import { openDatabase } from "../src/db/connection.js";
+import { resetDemo } from "../src/services/demo-service.js";
 import { ingestHistorical } from "../src/services/ingest-service.js";
 import {
   buildCombinedWeekCsv,
@@ -19,7 +20,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const sampleDir = join(repoRoot, "sample-data");
 
 /**
- * Regenerates sample files and ingests the combined week (first-write-wins).
+ * Regenerates sample files, wipes readings, and loads the combined history.
  */
 function main(): void {
   mkdirSync(sampleDir, { recursive: true });
@@ -35,6 +36,7 @@ function main(): void {
   );
 
   const db = openDatabase(resolveDbPath());
+  resetDemo(db);
   const result = ingestHistorical(db, [
     {
       buffer: Buffer.from(combined, "utf8"),

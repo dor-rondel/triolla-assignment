@@ -20,6 +20,8 @@ export const fridgeListQuerySchema = z.object({
   branch: placeNameSchema.optional(),
   status: fridgeStatusSchema.optional(),
   incidentType: incidentTypeSchema.optional(),
+  from: timestampBoundSchema.optional(),
+  to: timestampBoundSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

@@ -1,18 +1,12 @@
 import type { ReactElement, ReactNode } from "react";
 import type { FridgeStatus } from "../../types/fridge";
 import { cn } from "../../lib/cn";
+import { STATUS_SURFACE } from "../../lib/status-surface";
 
 export type CardProps = {
   children: ReactNode;
   className?: string;
   status?: FridgeStatus;
-};
-
-const STATUS_SURFACE: Record<FridgeStatus, string> = {
-  critical: "bg-critical/10",
-  warning: "bg-warning/10",
-  info: "bg-info/10",
-  ok: "bg-ok/10",
 };
 
 /**
