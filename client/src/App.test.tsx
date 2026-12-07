@@ -7,7 +7,7 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the heading and healthy API status", async () => {
+  it("renders the shell heading, nav, and healthy API status", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -21,8 +21,12 @@ describe("App", () => {
     render(<App />);
 
     expect(
-      screen.getByRole("heading", { name: /squanchy bakery/i }),
+      screen.getByRole("heading", { name: /fridges/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /upload/i })).toHaveAttribute(
+      "href",
+      "/upload",
+    );
     await waitFor(() => {
       expect(screen.getByText("API ok")).toBeInTheDocument();
     });

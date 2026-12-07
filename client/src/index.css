@@ -1,1 +1,45 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+
+  --color-surface: #f7f1e8;
+  --color-surface-raised: #fffdf9;
+  --color-border: #e4d8c8;
+  --color-fg: #292524;
+  --color-muted: #78716c;
+  --color-accent: #9a3412;
+  --color-accent-fg: #fff7ed;
+  --color-critical: #b42318;
+  --color-warning: #b45309;
+  --color-info: #1d4ed8;
+  --color-ok: #047857;
+}
+
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply min-h-dvh bg-surface font-sans text-fg antialiased;
+  }
+}
+
+@media print {
+  .print-hidden {
+    display: none !important;
+  }
+
+  body {
+    background: white;
+  }
+}

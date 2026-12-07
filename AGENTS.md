@@ -16,7 +16,7 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 
 ## Stack & Structure
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts (mobile-first).
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS 4 (`@theme` in `client/src/index.css`), Recharts, react-router, TanStack Query (mobile-first). Do not import `server/` from the client — mirror API types under `client/src/types/`.
 - **Backend:** Node.js, TypeScript, Express, SQLite (`better-sqlite3`), `xlsx`, `zod`.
 - **Tooling & CI:** `tsc --noEmit`, ESLint, Prettier, Vitest, GitHub Actions.
 - **Layout:**
@@ -39,7 +39,11 @@ You are a senior product-minded full-stack engineer at Triolla, a UX/UI and prod
 - **Visual Polish & Hierarchy:**
   - Use `tabular-nums` on all temperatures, timestamps, and durations so columns align cleanly.
   - Lead with triage: **Sustained Breaches** first, **Reporting Gaps / `ERR`** second, **Door-Open Spikes** clearly separated, **Healthy** last.
-  - Ensure comfortable mobile touch targets (`min-h-11` / `44px` on interactive controls) and clean print styles (`@media print`) for inspector exports.
+  - Fridge **cards** (not a dedicated incidents page): tint the surface with the same `StatusBadge` tokens (`bg-critical/10` etc.). FilterBar pills for branch **and** incident kind are additive (`branch` AND `kind`). Kind = has that incident, not “worst status equals.” Healthy = `status=ok`.
+  - Fridge detail is a **page** at `/fridges/:fridgeKey`, not a modal.
+  - Theme tokens live in `@theme` (`surface`, `fg`, `muted`, `accent`, `critical`, `warning`, `info`, `ok`). Do not invent extra status colors.
+  - Ensure comfortable mobile touch targets (`min-h-11` / `44px` on interactive controls), `pb-safe` / `viewport-fit=cover`, and clean print styles (`@media print`) for inspector exports.
+- **Client state:** TanStack Query for server data; URL search params for dashboard filters + page; local component state for the weekly upload wizard. Inline `Banner` for errors (not toasts). No optimistic ingest.
 
 ## Domain Rules & Gotchas
 
