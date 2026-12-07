@@ -30,7 +30,7 @@ GitHub Actions runs these on pull requests and pushes to `main`:
 
 ## Key Capabilities
 
-- **Grouped by fridge across 12 branches** with branch/status filters and mobile-first cards.
+- **Grouped by fridge across 12 branches** with mobile-first cards. Additive filters: branch **and** incident kind (sustained / gap / `ERR` / door-open / healthy). Cards are tinted by triage status — there is no separate incidents page. List paging is `GET /api/fridges`; a fridge opens `/fridges/:fridgeKey` (chart + timeline), not a modal.
 - **Configurable threshold** (defaults to `5.0°C`, adjustable for inspector checks like `7.0°C`).
 - **Messy file handling:** Fahrenheit-to-Celsius conversion, `ERR` readings, ISO & `DD/MM/YYYY` dates, out-of-order rows, name normalization (`tel aviv` -> `Tel Aviv`), and idempotent deduplication.
 - **Anomaly classification:** Separates sustained warming breaches, single-reading door-open spikes, and reporting time gaps.

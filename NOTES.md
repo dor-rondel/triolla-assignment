@@ -25,7 +25,7 @@
 - **Per-location weekly upload** of emailed logger dumps (`.csv` / `.xlsx` / `.xls`). Location first, then a file slot per fridge/logger from the catalog. Raw files are time + temperature only — identity comes from the form, never from the filename or last SQLite row. The UI (filters, fridge cards) is the spreadsheet replacement going forward.
 - Normalization: Fahrenheit -> Celsius, `ERR` readings, date normalization, chronological sorting, name normalization, per-reading branch/fridge (so a moved logger does not merge histories), and idempotent deduplication.
 - Anomaly detection with a **configurable threshold** (default `5.0°C`, e.g., `7.0°C`) separating sustained breaches/warming, single-reading door-open spikes, and reporting gaps.
-- Reusable UI primitive set (`Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`) powering a mobile-first dashboard grouped by fridge, fridge detail chart + inspector timeline, and CSV/print export.
+- Reusable UI primitive set (`PageShell`, `Card`, `SectionHeading`, `StatusBadge`, `MetricTile`, `DataRow`, `FilterBar`) powering a mobile-first dashboard grouped by fridge (incident-tinted cards, additive branch + incident-kind filters), a fridge detail **page** (chart + timeline), weekly upload, and print CSS. No dedicated `/incidents` route in this pass.
 - ~3,000-row synthetic seed dataset, messy sample files, focused unit tests, and GitHub Actions CI.
 - **Inspector & cleaned data export:** Downloadable CSV exports (both cleaned normalized readings and Ministry of Health breach/incident summaries) plus a clean print/PDF layout (`@media print`).
 
@@ -36,7 +36,8 @@
 - **Auth / user roles:** Single local user; login adds setup friction with no value here.
 - **Email/WhatsApp ingestion:** Requires external accounts/services and violates offline local execution.
 - **Runtime LLM/Ollama inference:** Thresholds, durations, and unit conversions must be deterministic without requiring local model downloads.
-- **Heavy list virtualization:** At ~3,000 rows across ~36–48 fridges (~672 rows/week per fridge), simple pagination is faster and simpler.
+- **Heavy list virtualization:** Fridge **cards** paginate on `GET /api/fridges` (`page`/`limit`/`total`). Historical **readings** are a date window (`from`/`to`), not `OFFSET` pages — a chart needs a contiguous series.
+- **Dedicated incidents page / toast library / optimistic ingest:** Incidents are visible on dashboard cards (tint + kind filter). Errors are inline `Banner`s. Upload/reset wait for the server.
 - **100% test coverage:** Targeted unit tests cover domain edge cases instead of boilerplate UI tests.
 - **Persisted incidents table:** Not in the initial ask. Readings are the source of truth; `classifyAnomalies` runs at query time with the inspector’s `threshold`. If we later store incidents, we can backfill from historical `readings` — nothing is lost.
 - **Historical combined-spreadsheet upload form:** Nice-to-have. Summer’s handmade ~3k-row Excel (logger/branch/fridge/time/temp already in columns) is **not** a product screen yet. `npm run seed` still loads that kind of file through `ingestHistorical` so demos have data. A later form can call the same helper; weekly ingest stays raw-only so a combined sheet cannot be stamped as one city.
@@ -90,6 +91,25 @@
 - **Per-location weekly submit:** One `POST` per city so a bad Tel Aviv file does not roll back Haifa. Empty locations are not posted. All-or-nothing still applies **inside** that request.
 - **Branch catalog is a committed backend config, not SQLite:** Reference data (which logger sits in which fridge this week) does not belong next to readings. `POST /api/demo/reset` wipes temperatures, not the floor plan. There is no in-app editor, so Git is how the list changes. `GET /api/catalog` is the only FE source; weekly ingest validates the `(branch, fridge, loggerId)` triple. Do not infer fridge from logger id (several loggers share a fridge). Seeded combined rows may still show an older fridge for a moved logger.
 - **HTTP inputs are trimmed, length-capped, and schema-checked:** Multipart `branch` / assignments, query `threshold` / dates / enums, and `fridgeKey` are Zod-validated. Filenames are reduced to `basename` so a path in `originalname` cannot be used as an assignment key. Unknown catalog triples are 422, not stored.
+- **Fridge detail is a full page (`/fridges/:fridgeKey`), not a modal or sheet:** Native back, room for the chart, shareable URL with `threshold` / week chips. A bottom sheet would clip the series and fight the phone back button.
+- **Fridge-list paging is on the API; readings are not:** `GET /api/fridges` will return `{ fridges, total, page, limit }`. Classification still walks every fridge then slices (payload/UI win, not query-cost). Cursor pagination is skipped — sort is stable (status → branch → fridge). Readings stay `from`/`to` week chips.
+- **Incidents on the dashboard, additive filters:** No `/incidents` screen. Cards use `StatusBadge` token tints. Filter pills: All, Sustained, Gaps, Sensor ERR, Door-open, Healthy. Kind is “has this incident” (`kind=gap` keeps a fridge that also spiked). `branch` AND `kind` (Healthy uses `status=ok`). `warning` status is not the incident filter — it lumps gap and `ERR`.
+- **Client state split:** TanStack Query for catalog / fridge list / detail / mutations (no persist). Dashboard filters + page in the URL. Upload wizard is component `useState` (no form Context, no react-hook-form). No optimistic list after ingest — all-or-nothing write would lie. Inline Banner, not toasts.
+- **Tailwind 4 `@theme` in `client/src/index.css`:** Warm cream/stone surfaces plus semantic `--color-critical|warning|info|ok`. Card tints reuse those tokens only. `pb-safe` / `viewport-fit=cover` for a phone home indicator. Print CSS hides chrome.
+
+## Backend loose ends (after query/ingest wrap-up)
+
+Still fine to ship FE against this API; fix only if a screen blocks.
+
+- **No historical upload HTTP.** `ingestHistorical` is seed-only. Combined-sheet UI is a later nice-to-have.
+- **No export endpoints.** Inspector CSV/Excel was deferred; print CSS on the client is the short path.
+- **`/api` only works through the Vite proxy** in `npm run dev`. No CORS headers; no Express `static` for `client/dist`. `vite preview` / opening the built HTML alone will miss the API.
+- **Catalog fill-in:** NOTES hardware is real; remaining cities/loggers in `BRANCH_CATALOG` are take-home stand-ins.
+- **Readings date filter** is in-memory in the query service (~3k rows). Fine until retention grows.
+- **Weekly form vs seed:** dashboard demos need `npm run seed`; the UI cannot load `combined-week.csv`.
+- **Time spent / truncated Summer questions** in this file still need a human pass.
+- **Multer caps:** 50 files, 10MB each — show the 400 message in the upload banner.
+- **`GET /api/fridges` still missing `page`/`limit`/`kind`:** Dashboard PR needs this before additive filters and paging can be honest. Until then the list is unpaginated and cannot AND `branch` with incident kind (only `status`, which cannot split gap vs `ERR`).
 
 ## Questions to Ask Summer Before Going Live
 
