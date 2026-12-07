@@ -135,7 +135,7 @@ describe("FridgePage", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "1–3 Oct (move)" }));
+    fireEvent.click(screen.getByRole("button", { name: "1–3 Oct" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/fridges/Tel%20Aviv%3A%3AWalk-in/readings?from=2026-10-01&to=2026-10-03",
