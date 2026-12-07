@@ -30,7 +30,7 @@ export const WEEK_CHIPS: readonly {
   },
   {
     id: "logger-move",
-    label: "1–3 Oct (move)",
+    label: "1–3 Oct",
     from: "2026-10-01",
     to: "2026-10-03",
   },

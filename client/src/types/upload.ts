@@ -33,14 +33,24 @@ export type IngestSuccess = {
   files: IngestFileResult[];
 };
 
+/** One unreadable or rejected weekly file, from 422 `details.fileErrors`. */
+export type UploadFileError = {
+  filename: string;
+  reason: string;
+  loggerId?: string;
+  fridge?: string;
+};
+
 /**
  * Extra fields the error middleware puts on `details` for a rejected upload.
  *
  * @property missingAssignments - Raw filenames that still need fridge and logger
+ * @property fileErrors - Every failed file, with the logger Summer picked
  */
 export type UploadErrorDetails = {
   filename?: string;
   missingAssignments?: string[];
+  fileErrors?: readonly UploadFileError[];
 };
 
 /** Weekly multipart body. Empty slots are omitted by the caller. */

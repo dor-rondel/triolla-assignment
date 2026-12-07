@@ -56,6 +56,7 @@ export function ingestWeeklyUploads(
     throw httpError(422, result.reason, {
       filename: result.filename,
       missingAssignments: result.missingAssignments,
+      fileErrors: result.fileErrors,
     });
   }
   res.json(result);

@@ -9,9 +9,12 @@ import { FileField } from "../components/ui/file-field";
 import { PageShell } from "../components/ui/page-shell";
 import { SectionHeading } from "../components/ui/section-heading";
 import { Select } from "../components/ui/select";
-import type { IngestSuccess, UploadErrorDetails } from "../types/upload";
+import type { IngestSuccess } from "../types/upload";
 import {
   buildWeeklyUpload,
+  fileErrorLine,
+  readUploadErrorDetails,
+  slotErrorsFromFileErrors,
   type FridgeSlotErrors,
   type FridgeSlotState,
 } from "./upload-form";
@@ -77,14 +80,22 @@ export function UploadPage(): ReactElement {
       setSlots({});
       setFileEpoch((epoch) => epoch + 1);
     } catch (error: unknown) {
+      const details =
+        error instanceof ApiError ? readUploadErrorDetails(error.details) : {};
       setFormError(submitErrorMessage(error));
+      if (details.fileErrors !== undefined && details.fileErrors.length > 0) {
+        setSlotErrors(slotErrorsFromFileErrors(details.fileErrors));
+      }
     }
   }
 
   const fridgeNames = options.data?.fridgeNames ?? [];
   const loggerIds = options.data?.loggerIds ?? [];
   const submitBusy = upload.isPending;
-  const missingAssignments = submitMissingAssignments(upload.error);
+  const errorDetails =
+    upload.error !== null ? readUploadErrorDetails(upload.error.details) : {};
+  const missingAssignments = errorDetails.missingAssignments ?? [];
+  const fileErrors = errorDetails.fileErrors ?? [];
 
   return (
     <PageShell title="Weekly upload">
@@ -213,6 +224,15 @@ export function UploadPage(): ReactElement {
           {formError !== undefined ? (
             <Banner tone="error">
               <p>{formError}</p>
+              {fileErrors.length > 1 ? (
+                <ul className="mt-2 list-disc ps-5">
+                  {fileErrors.map((error) => (
+                    <li key={`${error.filename}-${error.loggerId ?? ""}`}>
+                      {fileErrorLine(error)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {missingAssignments.length > 0 ? (
                 <p className="mt-1">
                   Still need fridge and logger: {missingAssignments.join(", ")}
@@ -259,21 +279,4 @@ function submitErrorMessage(error: unknown): string {
     return error.message;
   }
   return "Upload failed";
-}
-
-/**
- * @param error - Mutation error, if any
- */
-function submitMissingAssignments(error: ApiError | null): string[] {
-  if (error === null || error.details === undefined) {
-    return [];
-  }
-  if (!isUploadErrorDetails(error.details)) {
-    return [];
-  }
-  return error.details.missingAssignments ?? [];
-}
-
-function isUploadErrorDetails(value: unknown): value is UploadErrorDetails {
-  return typeof value === "object" && value !== null;
 }
