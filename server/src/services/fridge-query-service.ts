@@ -8,7 +8,7 @@ import {
 } from "../db/repositories/readings-repo.js";
 import type { StoredReading } from "../types/entry.js";
 import type { FridgeStatus, FridgeSummary } from "../types/fridge.js";
-import type { Incident, IncidentKind } from "../types/incident.js";
+import type { Incident, IncidentType } from "../types/incident.js";
 import { classifyAnomalies } from "../util/anomalies.js";
 import { DEFAULT_THRESHOLD } from "../util/constants.js";
 import { fridgeKey } from "../util/fridge-key.js";
@@ -21,13 +21,30 @@ const STATUS_ORDER: readonly FridgeStatus[] = [
   "ok",
 ];
 
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 12;
+
 /**
  * Filters for {@link listFridgeSummaries}.
+ * All provided fields AND. `incidentType` means that incident count is greater than zero.
  */
 export type FridgeListFilters = {
   threshold?: number;
   branch?: string;
   status?: FridgeStatus;
+  incidentType?: IncidentType;
+  page?: number;
+  limit?: number;
+};
+
+/**
+ * Paginated dashboard list. `total` is the filtered set before the page slice.
+ */
+export type FridgeListResult = {
+  fridges: FridgeSummary[];
+  total: number;
+  page: number;
+  limit: number;
 };
 
 /**
@@ -52,16 +69,19 @@ export type FridgeReadingsResult = {
 };
 
 /**
- * Lists fridges with derived status, worst-first.
+ * Lists fridges with derived status, worst-first, then a page slice.
  *
  * @param db - Open database
- * @param filters - Optional threshold, branch, status
+ * @param filters - Optional threshold, branch, status, incidentType, page, limit
+ * @returns Filtered summaries plus `total` before paging
  */
 export function listFridgeSummaries(
   db: Database,
   filters: FridgeListFilters = {},
-): FridgeSummary[] {
+): FridgeListResult {
   const threshold = filters.threshold ?? DEFAULT_THRESHOLD;
+  const page = filters.page ?? DEFAULT_PAGE;
+  const limit = filters.limit ?? DEFAULT_LIMIT;
   const branchFilter =
     filters.branch !== undefined ? normalizeName(filters.branch) : undefined;
 
@@ -73,6 +93,12 @@ export function listFridgeSummaries(
     const readings = getReadingsByFridge(db, fridge.branch, fridge.fridge);
     const classified = classifyFridge(readings, threshold);
     if (filters.status !== undefined && classified.status !== filters.status) {
+      continue;
+    }
+    if (
+      filters.incidentType !== undefined &&
+      classified.counts[filters.incidentType] === 0
+    ) {
       continue;
     }
     summaries.push({
@@ -90,7 +116,7 @@ export function listFridgeSummaries(
     });
   }
 
-  return summaries.sort((a, b) => {
+  summaries.sort((a, b) => {
     const byStatus =
       STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
     if (byStatus !== 0) {
@@ -102,6 +128,14 @@ export function listFridgeSummaries(
     }
     return a.fridge.localeCompare(b.fridge);
   });
+
+  const start = (page - 1) * limit;
+  return {
+    fridges: summaries.slice(start, start + limit),
+    total: summaries.length,
+    page,
+    limit,
+  };
 }
 
 /**
@@ -163,11 +197,11 @@ function classifyFridge(
 ): {
   incidents: Incident[];
   status: FridgeStatus;
-  counts: Record<IncidentKind, number>;
+  counts: Record<IncidentType, number>;
   latest: StoredReading | undefined;
 } {
   const incidents = classifyAnomalies(readings, { threshold });
-  const counts: Record<IncidentKind, number> = {
+  const counts: Record<IncidentType, number> = {
     gap: 0,
     spike: 0,
     sustained: 0,
@@ -190,7 +224,7 @@ function classifyFridge(
  */
 export function statusFromCounts(
   counts: Pick<
-    Record<IncidentKind, number>,
+    Record<IncidentType, number>,
     "sustained" | "gap" | "error" | "spike"
   >,
 ): FridgeStatus {

@@ -1,3 +1,5 @@
+import type { IncidentType } from "./incident";
+
 /**
  * Triage rank derived from the worst incident on a fridge.
  * Matches `GET /api/fridges` `status`.
@@ -25,17 +27,24 @@ export type FridgeSummary = {
 };
 
 /**
- * Current list payload. `page` / `total` arrive with the list-paging API change.
+ * Paginated `GET /api/fridges` payload. `total` is the filtered set before the slice.
  */
 export type FridgeListResponse = {
   fridges: FridgeSummary[];
+  total: number;
+  page: number;
+  limit: number;
 };
 
 /**
  * Optional filters for `GET /api/fridges`. Omitted fields are not sent.
+ * `incidentType` means the fridge has at least one episode of that class.
  */
 export type FridgeListParams = {
   threshold?: number;
   branch?: string;
   status?: FridgeStatus;
+  incidentType?: IncidentType;
+  page?: number;
+  limit?: number;
 };

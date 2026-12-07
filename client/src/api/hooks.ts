@@ -41,7 +41,7 @@ export function useCatalog(): UseQueryResult<CatalogResponse, ApiError> {
  * Dashboard fridge list. Keeps the previous page of data while the next key loads.
  * Does not invalidate itself; upload and demo reset do that in later UI work.
  *
- * @param filters - Threshold, branch, and status
+ * @param filters - Threshold, branch, status, incidentType, and paging
  * @returns List query
  */
 export function useFridges(

@@ -18,7 +18,7 @@ import { parseFridgeKey } from "../util/fridge-key.js";
  *
  * @param db - Open database
  * @param req - Query filters
- * @param res - Summaries
+ * @param res - `{ fridges, total, page, limit }`
  */
 export function listFridgesHandler(
   db: Database,
@@ -30,7 +30,7 @@ export function listFridgesHandler(
     req.query,
     "Invalid query",
   );
-  res.json({ fridges: listFridgeSummaries(db, query) });
+  res.json(listFridgeSummaries(db, query));
 }
 
 /**

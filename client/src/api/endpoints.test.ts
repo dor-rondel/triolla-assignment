@@ -15,7 +15,9 @@ describe("endpoint requests", () => {
   });
 
   it("omits unset fridge filters", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ fridges: [] }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ fridges: [], total: 0, page: 1, limit: 12 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const signal = new AbortController().signal;
 
@@ -28,13 +30,29 @@ describe("endpoint requests", () => {
   });
 
   it("calls the list with no query string when filters are empty", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ fridges: [] }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ fridges: [], total: 0, page: 1, limit: 12 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     await fetchFridges({ branch: "" });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/fridges",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("sends incidentType and page when set", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ fridges: [], total: 4, page: 2, limit: 12 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchFridges({ incidentType: "gap", page: 2 });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/fridges?incidentType=gap&page=2",
       expect.objectContaining({ method: "GET" }),
     );
   });
