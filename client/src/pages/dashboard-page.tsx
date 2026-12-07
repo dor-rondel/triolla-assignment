@@ -167,14 +167,12 @@ export function DashboardPage(): ReactElement {
           className="mt-4"
           items={fridges}
           getKey={(fridge) => fridge.fridgeKey}
-          rowTo={(fridge) =>
-            fridgeDetailPath(fridge.fridgeKey, filters.threshold)
-          }
+          rowTo={(fridge) => fridgeDetailPath(fridge.fridgeKey, filters)}
           rowClassName={(fridge) => STATUS_SURFACE[fridge.status]}
           renderCard={(fridge) => (
             <FridgeSummaryCard
               fridge={fridge}
-              to={fridgeDetailPath(fridge.fridgeKey, filters.threshold)}
+              to={fridgeDetailPath(fridge.fridgeKey, filters)}
             />
           )}
           columns={[

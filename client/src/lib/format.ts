@@ -43,3 +43,25 @@ export function formatRecordedAt(recordedAt: string | null): string {
   }
   return recordedAt.replace("T", " ");
 }
+
+/**
+ * Formats an incident span. A one-sample spike or `ERR` is `durationMs === 0`.
+ *
+ * @param durationMs - `endedAt - startedAt` in milliseconds
+ * @returns `one sample`, `45m`, or `2h 15m`
+ */
+export function formatDurationMs(durationMs: number): string {
+  if (durationMs <= 0) {
+    return "one sample";
+  }
+  const totalMinutes = Math.round(durationMs / 60_000);
+  if (totalMinutes < 60) {
+    return `${String(totalMinutes)}m`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (minutes === 0) {
+    return `${String(hours)}h`;
+  }
+  return `${String(hours)}h ${String(minutes)}m`;
+}

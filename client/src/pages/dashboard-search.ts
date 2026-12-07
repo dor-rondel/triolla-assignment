@@ -2,8 +2,8 @@ import {
   DEFAULT_LIST_FROM,
   DEFAULT_LIST_TO,
   DEFAULT_THRESHOLD,
-  THRESHOLD_SELECTOR_C,
 } from "../lib/constants";
+import { parseDateBound, parseThreshold } from "../lib/search-params";
 import type { FridgeListParams, FridgeStatus } from "../types/fridge";
 import type { IncidentType } from "../types/incident";
 
@@ -177,30 +177,6 @@ export function patchDashboardSearch(
   return next;
 }
 
-function parseThreshold(raw: string | null): number | undefined {
-  if (raw === null || raw.length === 0) {
-    return undefined;
-  }
-  const value = Number(raw);
-  if (
-    !Number.isInteger(value) ||
-    value < THRESHOLD_SELECTOR_C[0]! ||
-    value > THRESHOLD_SELECTOR_C[THRESHOLD_SELECTOR_C.length - 1]!
-  ) {
-    return undefined;
-  }
-  return value;
-}
-
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseDateBound(raw: string | null): string | undefined {
-  if (raw === null || !DATE_ONLY.test(raw)) {
-    return undefined;
-  }
-  return raw;
-}
-
 function parsePage(raw: string | null): number {
   if (raw === null || raw.length === 0) {
     return 1;
@@ -221,18 +197,30 @@ function isFridgeStatus(value: string): value is FridgeStatus {
 }
 
 /**
- * Detail route for a list row. Encodes `branch::fridge`; default threshold stays off the URL.
+ * Detail route for a list row. Encodes `branch::fridge`. Default threshold and
+ * the seed last-week window stay off the URL so the fridge page applies the same defaults.
  *
  * @param fridgeKey - Raw `branch::fridge`
- * @param threshold - Omitted when using the API default
+ * @param params - Threshold and date window from the dashboard
  */
 export function fridgeDetailPath(
   fridgeKey: string,
-  threshold?: number,
+  params: Pick<FridgeListParams, "threshold" | "from" | "to"> = {},
 ): string {
   const path = `/fridges/${encodeURIComponent(fridgeKey)}`;
-  if (threshold === undefined || threshold === DEFAULT_THRESHOLD) {
-    return path;
+  const query = new URLSearchParams();
+  if (
+    params.threshold !== undefined &&
+    params.threshold !== DEFAULT_THRESHOLD
+  ) {
+    query.set("threshold", String(params.threshold));
   }
-  return `${path}?threshold=${String(threshold)}`;
+  if (params.from !== undefined && params.from !== DEFAULT_LIST_FROM) {
+    query.set("from", params.from);
+  }
+  if (params.to !== undefined && params.to !== DEFAULT_LIST_TO) {
+    query.set("to", params.to);
+  }
+  const suffix = query.toString();
+  return suffix.length > 0 ? `${path}?${suffix}` : path;
 }

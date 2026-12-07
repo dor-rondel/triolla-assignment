@@ -69,9 +69,15 @@ describe("dashboard search params", () => {
     expect(fridgeDetailPath("Tel Aviv::Walk-in")).toBe(
       "/fridges/Tel%20Aviv%3A%3AWalk-in",
     );
-    expect(fridgeDetailPath("Tel Aviv::Walk-in", 7)).toBe(
+    expect(fridgeDetailPath("Tel Aviv::Walk-in", { threshold: 7 })).toBe(
       "/fridges/Tel%20Aviv%3A%3AWalk-in?threshold=7",
     );
+    expect(
+      fridgeDetailPath("Tel Aviv::Walk-in", {
+        from: "2026-09-14",
+        to: "2026-09-17",
+      }),
+    ).toBe("/fridges/Tel%20Aviv%3A%3AWalk-in?from=2026-09-14&to=2026-09-17");
   });
 
   it("hasAdditiveListFilter ignores threshold and page", () => {
