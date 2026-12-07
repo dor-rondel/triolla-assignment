@@ -13,7 +13,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   secondary:
     "border border-border bg-surface-raised text-fg hover:bg-surface disabled:opacity-50",
   ghost: "text-fg hover:bg-surface disabled:opacity-50",
-  chip: "border border-border bg-surface-raised text-fg hover:bg-surface aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:text-accent",
+  chip: "shrink-0 whitespace-nowrap border border-border bg-surface-raised text-fg hover:bg-surface aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:text-accent",
 };
 
 /**

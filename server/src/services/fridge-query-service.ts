@@ -33,6 +33,8 @@ export type FridgeListFilters = {
   branch?: string;
   status?: FridgeStatus;
   incidentType?: IncidentType;
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 };
@@ -70,9 +72,11 @@ export type FridgeReadingsResult = {
 
 /**
  * Lists fridges with derived status, worst-first, then a page slice.
+ * Optional `from` / `to` bound the series before classification so Healthy
+ * means “clean in this window,” not “never in the whole history.”
  *
  * @param db - Open database
- * @param filters - Optional threshold, branch, status, incidentType, page, limit
+ * @param filters - Optional threshold, branch, status, incidentType, from, to, page, limit
  * @returns Filtered summaries plus `total` before paging
  */
 export function listFridgeSummaries(
@@ -90,8 +94,16 @@ export function listFridgeSummaries(
     if (branchFilter !== undefined && fridge.branch !== branchFilter) {
       continue;
     }
-    const readings = getReadingsByFridge(db, fridge.branch, fridge.fridge);
+    const readings = filterReadingsByTime(
+      getReadingsByFridge(db, fridge.branch, fridge.fridge),
+      filters.from,
+      filters.to,
+    );
+    if (readings.length === 0) {
+      continue;
+    }
     const classified = classifyFridge(readings, threshold);
+    const peakTempC = peakReadingTempC(readings);
     if (filters.status !== undefined && classified.status !== filters.status) {
       continue;
     }
@@ -108,6 +120,7 @@ export function listFridgeSummaries(
       status: classified.status,
       latestTempC: classified.latest?.tempC ?? null,
       latestRecordedAt: classified.latest?.recordedAt ?? null,
+      peakTempC,
       readingCount: readings.length,
       sustainedCount: classified.counts.sustained,
       gapCount: classified.counts.gap,
@@ -189,6 +202,25 @@ export function classifyAllFridges(
     incidents.push(...classifyAnomalies(readings, { threshold }));
   }
   return incidents;
+}
+
+/**
+ * Highest non-error Celsius in the series.
+ *
+ * @param readings - Stored samples for one fridge
+ * @returns Peak, or `null` when every sample is `ERR` / missing
+ */
+function peakReadingTempC(readings: readonly StoredReading[]): number | null {
+  let peak: number | null = null;
+  for (const row of readings) {
+    if (row.tempC === null || row.isError) {
+      continue;
+    }
+    if (peak === null || row.tempC > peak) {
+      peak = row.tempC;
+    }
+  }
+  return peak;
 }
 
 function classifyFridge(

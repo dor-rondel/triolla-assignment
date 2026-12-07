@@ -115,6 +115,39 @@ describe("fridge-query-service", () => {
     expect(list.fridges[0]?.status).toBe("critical");
     expect(list.fridges[1]?.status).toBe("info");
     expect(list.fridges[2]?.status).toBe("ok");
+    expect(list.fridges[1]?.peakTempC).toBe(9.4);
+    expect(list.fridges[1]?.latestTempC).toBe(4.3);
+  });
+
+  it("classifies only readings inside from/to so later days can be healthy", () => {
+    const database = seed();
+    const spikeDay = listFridgeSummaries(database, {
+      threshold: 5,
+      from: "2026-09-14",
+      to: "2026-09-14",
+    });
+    expect(spikeDay.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Rishon Lezion::Cream Cakes",
+      "Tel Aviv::Walk-in",
+    ]);
+
+    const later = listFridgeSummaries(database, {
+      threshold: 5,
+      from: "2026-09-17",
+      to: "2026-09-17",
+    });
+    expect(later.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Tel Aviv::Display 2",
+    ]);
+    expect(later.fridges[0]?.status).toBe("ok");
+
+    const healthy = listFridgeSummaries(database, {
+      threshold: 5,
+      status: "ok",
+    });
+    expect(healthy.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Tel Aviv::Display 2",
+    ]);
   });
 
   it("ANDs branch with incidentType and pages after sort", () => {

@@ -10,7 +10,7 @@ export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        retry: 1,
+        retry: import.meta.env.MODE === "test" ? false : 1,
         staleTime: 0,
       },
     },

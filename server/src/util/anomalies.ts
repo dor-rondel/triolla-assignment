@@ -9,7 +9,9 @@
  * (series edge, `ERR` neighbor, or gap). It is not “warm for ≥30 minutes.”
  *
  * **Gap** means the logger skipped a beat: adjacent timestamps farther than
- * {@link EXPECTED_INTERVAL_MS} (15 min). A 30-minute jump is a gap, not a sustained breach.
+ * {@link EXPECTED_INTERVAL_MS} (15 min), except the overnight quiet between the
+ * last evening sample (~21:45) and the next 06:00. A 30-minute jump is a gap,
+ * not a sustained breach.
  */
 import type { NormalizedEntry } from "../types/entry.js";
 import type { Incident, IncidentType } from "../types/incident.js";
@@ -77,7 +79,15 @@ function collectGaps(
 ): Incident[] {
   const incidents: Incident[] = [];
   for (let i = 1; i < series.length; i += 1) {
-    if (times[i]! - times[i - 1]! > EXPECTED_INTERVAL_MS) {
+    const deltaMs = times[i]! - times[i - 1]!;
+    if (
+      deltaMs > EXPECTED_INTERVAL_MS &&
+      !isOvernightShutdown(
+        series[i - 1]!.recordedAt,
+        series[i]!.recordedAt,
+        deltaMs,
+      )
+    ) {
       incidents.push(incident("gap", series, i - 1, i, times, threshold, null));
     }
   }
@@ -259,6 +269,38 @@ function compareIncidents(a: Incident, b: Incident): number {
     return byEnd;
   }
   return a.kind.localeCompare(b.kind);
+}
+
+const OVERNIGHT_MIN_MS = 6 * 60 * 60 * 1000;
+const OVERNIGHT_MAX_MS = 14 * 60 * 60 * 1000;
+const EVENING_CUTOFF_MIN = 21 * 60;
+const MORNING_RESUME_MIN = 6 * 60 + 15;
+
+/**
+ * True when the jump is the bakery overnight pause (evening last sample → next 06:00),
+ * not a missing daytime interval.
+ *
+ * @param prevAt - Canonical `YYYY-MM-DDTHH:mm:ss`
+ * @param nextAt - Canonical timestamp of the following sample
+ * @param deltaMs - `next - prev` in milliseconds
+ */
+function isOvernightShutdown(
+  prevAt: string,
+  nextAt: string,
+  deltaMs: number,
+): boolean {
+  if (deltaMs < OVERNIGHT_MIN_MS || deltaMs > OVERNIGHT_MAX_MS) {
+    return false;
+  }
+  const prevMin = clockMinutes(prevAt);
+  const nextMin = clockMinutes(nextAt);
+  return prevMin >= EVENING_CUTOFF_MIN && nextMin <= MORNING_RESUME_MIN;
+}
+
+function clockMinutes(recordedAt: string): number {
+  return (
+    Number(recordedAt.slice(11, 13)) * 60 + Number(recordedAt.slice(14, 16))
+  );
 }
 
 /**

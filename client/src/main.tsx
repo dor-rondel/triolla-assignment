@@ -1,7 +1,5 @@
-import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createQueryClient } from "./api/query-client";
 import { App } from "./App";
 import "./index.css";
 
@@ -10,12 +8,8 @@ if (!root) {
   throw new Error("Root element #root not found");
 }
 
-const queryClient = createQueryClient();
-
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
+    <App />
   </StrictMode>,
 );
