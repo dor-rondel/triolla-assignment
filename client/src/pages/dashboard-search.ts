@@ -35,7 +35,7 @@ export const INCIDENT_PILLS: readonly {
   { id: "gap", label: "Gaps", incidentType: "gap" },
   { id: "error", label: "Sensor ERR", incidentType: "error" },
   { id: "spike", label: "Door-open", incidentType: "spike" },
-  { id: "ok", label: "Healthy", status: "ok" },
+  { id: "ok", label: "No Incidents", status: "ok" },
 ];
 
 /**
@@ -75,12 +75,14 @@ export function parseDashboardSearch(
 }
 
 /**
- * True when a list filter (not threshold or page) is constraining the set.
+ * True when a list filter (not page) is constraining the set. Non-default
+ * threshold is included so an empty “too warm above 9” list is not “no readings.”
  *
  * @param params - Parsed dashboard query
  */
 export function hasAdditiveListFilter(params: FridgeListParams): boolean {
   return (
+    params.threshold !== undefined ||
     params.branch !== undefined ||
     params.incidentType !== undefined ||
     params.status !== undefined ||

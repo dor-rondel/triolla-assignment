@@ -1,5 +1,8 @@
 import { Router } from "express";
-import { getCatalog } from "../controllers/catalog-controller.js";
+import {
+  getCatalog,
+  getCatalogBranch,
+} from "../controllers/catalog-controller.js";
 
 /**
  * @returns Router mounted at `/api/catalog`
@@ -7,5 +10,6 @@ import { getCatalog } from "../controllers/catalog-controller.js";
 export function createCatalogRouter(): Router {
   const router = Router();
   router.get("/", getCatalog);
+  router.get("/branches/:branchName", getCatalogBranch);
   return router;
 }

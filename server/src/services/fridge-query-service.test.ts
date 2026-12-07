@@ -101,7 +101,7 @@ describe("fridge-query-service", () => {
     return db;
   }
 
-  it("ranks sustained ahead of spikes and keeps a moved logger on two keys", () => {
+  it("ranks sustained ahead of spikes and still lists a healthy fridge", () => {
     const database = seed();
     const list = listFridgeSummaries(database, { threshold: 5 });
     expect(list.total).toBe(3);
@@ -202,6 +202,80 @@ describe("fridge-query-service", () => {
       page: 4,
       limit: 1,
     });
+  });
+
+  it("Healthy ignores threshold so a cool pastry still matches", () => {
+    const database = seed();
+    insertReadings(
+      database,
+      [
+        entry({
+          loggerId: "TL-1301",
+          branch: "Modiin",
+          fridge: "Walk-in",
+          recordedAt: "2026-12-07T06:00:00",
+          tempC: 9.6,
+        }),
+        entry({
+          loggerId: "TL-1302",
+          branch: "Modiin",
+          fridge: "Pastry",
+          recordedAt: "2026-12-07T06:00:00",
+          tempC: 4.0,
+        }),
+      ],
+      "modiin.csv",
+    );
+    const window = {
+      from: "2026-12-01",
+      to: "2026-12-07",
+      branch: "Modiin",
+      threshold: 9,
+    };
+    const all = listFridgeSummaries(database, window);
+    expect(all.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Modiin::Walk-in",
+      "Modiin::Pastry",
+    ]);
+    const healthy = listFridgeSummaries(database, {
+      ...window,
+      status: "ok",
+    });
+    expect(healthy.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Modiin::Pastry",
+    ]);
+    expect(healthy.fridges[0]?.peakTempC).toBe(4);
+  });
+
+  it("drops a below-threshold gap fridge even on the Gaps filter", () => {
+    const database = seed();
+    insertReadings(
+      database,
+      [
+        entry({
+          loggerId: "TL-0512",
+          branch: "Jerusalem",
+          fridge: "Walk-in",
+          recordedAt: "2026-09-14T06:15:00",
+          tempC: 4.1,
+        }),
+        entry({
+          loggerId: "TL-0512",
+          branch: "Jerusalem",
+          fridge: "Walk-in",
+          recordedAt: "2026-09-14T08:30:00",
+          tempC: 4.2,
+        }),
+      ],
+      "gap.csv",
+    );
+    const gaps = listFridgeSummaries(database, {
+      threshold: 5,
+      incidentType: "gap",
+    });
+    expect(gaps.fridges.map((row) => row.fridgeKey)).not.toContain(
+      "Jerusalem::Walk-in",
+    );
   });
 
   it("does not treat a 6.3 peak as a breach at threshold 7", () => {

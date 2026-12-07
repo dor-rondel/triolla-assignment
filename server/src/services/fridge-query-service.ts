@@ -74,6 +74,9 @@ export type FridgeReadingsResult = {
  * Lists fridges with derived status, worst-first, then a page slice.
  * Optional `from` / `to` bound the series before classification so Healthy
  * means “clean in this window,” not “never in the whole history.”
+ * Incident kind pills require `peakTempC > threshold`. Healthy (`status=ok`)
+ * ignores that cutoff — cool units with no incidents still match. All includes
+ * those healthy fridges as well.
  *
  * @param db - Open database
  * @param filters - Optional threshold, branch, status, incidentType, from, to, page, limit
@@ -110,6 +113,16 @@ export function listFridgeSummaries(
     if (
       filters.incidentType !== undefined &&
       classified.counts[filters.incidentType] === 0
+    ) {
+      continue;
+    }
+    if (
+      !matchesThresholdListFilter(
+        peakTempC,
+        threshold,
+        classified.status,
+        filters,
+      )
     ) {
       continue;
     }
@@ -202,6 +215,44 @@ export function classifyAllFridges(
     incidents.push(...classifyAnomalies(readings, { threshold }));
   }
   return incidents;
+}
+
+/**
+ * Healthy ignores the “too warm above” cutoff. Kind pills still require a
+ * peak above threshold. All is too-warm units plus healthy ones.
+ *
+ * @param peakTempC - Highest healthy sample, or `null` when none
+ * @param threshold - Celsius cutoff
+ * @param status - Worst status for this window
+ * @param filters - List query
+ */
+function matchesThresholdListFilter(
+  peakTempC: number | null,
+  threshold: number,
+  status: FridgeStatus,
+  filters: FridgeListFilters,
+): boolean {
+  if (filters.status === "ok") {
+    return true;
+  }
+  const tooWarm = wentAboveThreshold(peakTempC, threshold);
+  if (filters.incidentType !== undefined) {
+    return tooWarm;
+  }
+  return tooWarm || status === "ok";
+}
+
+/**
+ * Same rule as a breach: exactly `threshold` is not too warm.
+ *
+ * @param peakTempC - Highest healthy sample, or `null` when none
+ * @param threshold - Celsius cutoff
+ */
+function wentAboveThreshold(
+  peakTempC: number | null,
+  threshold: number,
+): boolean {
+  return peakTempC !== null && peakTempC > threshold;
 }
 
 /**

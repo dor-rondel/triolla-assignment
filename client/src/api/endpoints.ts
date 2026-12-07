@@ -1,4 +1,4 @@
-import type { CatalogResponse } from "../types/catalog";
+import type { CatalogBranchOptions, CatalogResponse } from "../types/catalog";
 import type {
   FridgeDetail,
   FridgeReadingsParams,
@@ -18,6 +18,22 @@ export function fetchCatalog(
   signal?: AbortSignal,
 ): Promise<HttpResult<CatalogResponse>> {
   return requestJson<CatalogResponse>("/api/catalog", { signal });
+}
+
+/**
+ * `GET /api/catalog/branches/:branchName`. Fridge names and bakery logger ids.
+ *
+ * @param branch - City chosen on the upload form
+ * @param signal - Abort signal from Query
+ */
+export function fetchCatalogBranch(
+  branch: string,
+  signal?: AbortSignal,
+): Promise<HttpResult<CatalogBranchOptions>> {
+  return requestJson<CatalogBranchOptions>(
+    `/api/catalog/branches/${encodeURIComponent(branch)}`,
+    { signal },
+  );
 }
 
 /**

@@ -7,7 +7,7 @@ const CASES: readonly { status: FridgeStatus; label: string }[] = [
   { status: "critical", label: "Sustained" },
   { status: "warning", label: "Gap / ERR" },
   { status: "info", label: "Door-open" },
-  { status: "ok", label: "Healthy" },
+  { status: "ok", label: "No Incidents" },
 ];
 
 describe("StatusBadge", () => {

@@ -89,13 +89,55 @@ describe("ingest-service", () => {
     });
   });
 
-  it("rejects a logger that is not on that fridge", () => {
+  it("weekly ingest allows a bakery logger that moved to another fridge", () => {
     const database = open();
     const result = ingestWeekly(database, [load("raw-logger.csv")], "Haifa", {
       "raw-logger.csv": { fridge: "Walk-in", loggerId: "TL-0231" },
     });
 
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(listFridges(database)).toEqual([
+      { branch: "Haifa", fridge: "Walk-in" },
+    ]);
+  });
+
+  it("rejects a logger from another bakery", () => {
+    const database = open();
+    const result = ingestWeekly(database, [load("raw-logger.csv")], "Haifa", {
+      "raw-logger.csv": { fridge: "Walk-in", loggerId: "TL-0417" },
+    });
+
     expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.reason).toMatch(/not a Haifa logger/i);
+    expect(listFridges(database)).toEqual([]);
+  });
+
+  it("rejects using the same logger on two fridges in one upload", () => {
+    const database = open();
+    const result = ingestWeekly(
+      database,
+      [
+        { ...load("raw-logger.csv"), originalFilename: "walk-in.csv" },
+        { ...load("raw-logger.csv"), originalFilename: "dairy.csv" },
+      ],
+      "Haifa",
+      {
+        "walk-in.csv": { fridge: "Walk-in", loggerId: "TL-0231" },
+        "dairy.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.reason).toMatch(/already used/i);
     expect(listFridges(database)).toEqual([]);
   });
 
