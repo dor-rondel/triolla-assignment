@@ -11,7 +11,7 @@ const STATUS_LABEL: Record<FridgeStatus, string> = {
   critical: "Sustained",
   warning: "Gap / ERR",
   info: "Door-open",
-  ok: "Healthy",
+  ok: "No Incidents",
 };
 
 const STATUS_CLASS: Record<FridgeStatus, string> = {

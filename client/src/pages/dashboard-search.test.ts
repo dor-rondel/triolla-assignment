@@ -80,8 +80,8 @@ describe("dashboard search params", () => {
     ).toBe("/fridges/Tel%20Aviv%3A%3AWalk-in?from=2026-09-14&to=2026-09-17");
   });
 
-  it("hasAdditiveListFilter ignores threshold and page", () => {
-    expect(hasAdditiveListFilter({ threshold: 7, page: 2 })).toBe(false);
+  it("hasAdditiveListFilter treats a non-default threshold as a filter", () => {
+    expect(hasAdditiveListFilter({ threshold: 7, page: 2 })).toBe(true);
     expect(hasAdditiveListFilter(defaultWindow)).toBe(false);
     expect(hasAdditiveListFilter({ branch: "Haifa" })).toBe(true);
     expect(hasAdditiveListFilter({ from: "2026-09-14" })).toBe(true);

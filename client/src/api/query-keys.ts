@@ -6,6 +6,7 @@ import type { FridgeListParams } from "../types/fridge";
  */
 export const queryKeys = {
   catalog: ["catalog"] as const,
+  catalogBranch: (branch: string) => ["catalog", "branch", branch] as const,
   fridges: (filters: FridgeListParams) =>
     ["fridges", compactFilters(filters)] as const,
   fridge: (fridgeKey: string, filters: FridgeReadingsParams) =>

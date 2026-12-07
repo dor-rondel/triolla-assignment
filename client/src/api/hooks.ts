@@ -5,7 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import type { CatalogResponse } from "../types/catalog";
+import type { CatalogBranchOptions, CatalogResponse } from "../types/catalog";
 import type {
   FridgeDetail,
   FridgeReadingsParams,
@@ -14,6 +14,7 @@ import type { FridgeListParams, FridgeListResponse } from "../types/fridge";
 import type { IngestSuccess, WeeklyUploadInput } from "../types/upload";
 import {
   fetchCatalog,
+  fetchCatalogBranch,
   fetchFridge,
   fetchFridges,
   resetDemo,
@@ -34,6 +35,24 @@ export function useCatalog(): UseQueryResult<CatalogResponse, ApiError> {
     queryKey: queryKeys.catalog,
     queryFn: async ({ signal }) => unwrap(await fetchCatalog(signal)),
     staleTime: CATALOG_STALE_MS,
+  });
+}
+
+/**
+ * Fridge names and logger ids for one bakery. Disabled until a city is chosen.
+ *
+ * @param branch - Canonical city name from the catalog picker
+ * @returns Branch options query
+ */
+export function useCatalogBranch(
+  branch: string,
+): UseQueryResult<CatalogBranchOptions, ApiError> {
+  return useQuery({
+    queryKey: queryKeys.catalogBranch(branch),
+    queryFn: async ({ signal }) =>
+      unwrap(await fetchCatalogBranch(branch, signal)),
+    staleTime: CATALOG_STALE_MS,
+    enabled: branch.trim().length > 0,
   });
 }
 

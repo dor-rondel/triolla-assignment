@@ -64,7 +64,28 @@ describe("HTTP app", () => {
     ]);
   });
 
-  it("weekly ingest stamps a catalog logger and rejects unknown triples", async () => {
+  it("GET /api/catalog/branches/:name returns fridge names and logger ids", async () => {
+    const haifa = await request(app()).get("/api/catalog/branches/Haifa");
+    expect(haifa.status).toBe(200);
+    expect(haifa.body).toEqual({
+      name: "Haifa",
+      fridgeNames: ["Dairy", "Walk-in"],
+      loggerIds: ["TL-0231", "TL-0232", "TL-0233"],
+    });
+
+    const missing = await request(app()).get("/api/catalog/branches/Mars");
+    expect(missing.status).toBe(404);
+
+    const encoded = await request(app()).get(
+      "/api/catalog/branches/Tel%20Aviv",
+    );
+    expect(encoded.status).toBe(200);
+    expect(encoded.body.name).toBe("Tel Aviv");
+    expect(encoded.body.fridgeNames).toEqual(["Walk-in", "Display 2"]);
+    expect(encoded.body.loggerIds).toEqual(["TL-0417", "TL-0418"]);
+  });
+
+  it("weekly ingest stamps a catalog logger and rejects another bakery's logger", async () => {
     const server = app();
     const ok = await request(server)
       .post("/api/uploads/weekly")
@@ -81,7 +102,7 @@ describe("HTTP app", () => {
     expect(ok.body.inserted).toBe(2);
     expect(listFridges(db)).toEqual([{ branch: "Jerusalem", fridge: "Dairy" }]);
 
-    const bad = await request(server)
+    const moved = await request(server)
       .post("/api/uploads/weekly")
       .field("branch", "Haifa")
       .field(
@@ -92,7 +113,21 @@ describe("HTTP app", () => {
       )
       .attach("files", fixturePath("raw-logger.csv"));
 
+    expect(moved.status).toBe(200);
+
+    const bad = await request(server)
+      .post("/api/uploads/weekly")
+      .field("branch", "Haifa")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "raw-logger.csv": { fridge: "Walk-in", loggerId: "TL-0417" },
+        }),
+      )
+      .attach("files", fixturePath("raw-logger.csv"));
+
     expect(bad.status).toBe(422);
+    expect(bad.body.error).toMatch(/not a Haifa logger/i);
   });
 
   it("rejects weekly assignments that fail validation", async () => {

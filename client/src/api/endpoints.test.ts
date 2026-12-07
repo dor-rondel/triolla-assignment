@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchFridge, fetchFridges, uploadWeekly } from "./endpoints";
+import {
+  fetchCatalogBranch,
+  fetchFridge,
+  fetchFridges,
+  uploadWeekly,
+} from "./endpoints";
 import { ApiError, unwrap } from "./http";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -53,6 +58,24 @@ describe("endpoint requests", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/fridges?incidentType=gap&page=2",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("encodes the catalog branch name in the path", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        name: "Tel Aviv",
+        fridgeNames: ["Walk-in"],
+        loggerIds: ["TL-0417"],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchCatalogBranch("Tel Aviv");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/catalog/branches/Tel%20Aviv",
       expect.objectContaining({ method: "GET" }),
     );
   });

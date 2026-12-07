@@ -14,3 +14,13 @@ export type CatalogBranch = {
 export type CatalogResponse = {
   branches: readonly CatalogBranch[];
 };
+
+/**
+ * `GET /api/catalog/branches/:branchName`.
+ * Logger ids are bakery-scoped so a unit that changed fridges still appears.
+ */
+export type CatalogBranchOptions = {
+  name: string;
+  fridgeNames: readonly string[];
+  loggerIds: readonly string[];
+};

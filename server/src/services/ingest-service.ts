@@ -17,7 +17,8 @@ import type {
 } from "../types/upload.js";
 import {
   findCatalogBranch,
-  isCatalogAssignment,
+  isBranchFridge,
+  isBranchLogger,
 } from "../util/branch-catalog.js";
 import {
   normalizeLoggerId,
@@ -94,7 +95,8 @@ export function previewFiles(files: readonly UploadFile[]): PreviewResult {
 
 /**
  * Weekly location form: every file must be raw. Identity comes from the form
- * (branch field + per-file fridge/logger) and must exist in the catalog.
+ * (branch field + per-file fridge/logger). Fridge and logger must both belong
+ * to that bakery; the logger does not have to sit in that fridge today.
  *
  * @param db - Open database
  * @param files - Multipart attachments
@@ -118,6 +120,7 @@ export function ingestWeekly(
 
   const prepared: PreparedFile[] = [];
   const missingAssignments: string[] = [];
+  const usedLoggers = new Set<string>();
 
   for (const file of files) {
     const filename = requireFilename(file);
@@ -141,15 +144,29 @@ export function ingestWeekly(
       missingAssignments.push(filename);
       continue;
     }
-    if (
-      !isCatalogAssignment(catalogBranch.name, picked.fridge, picked.loggerId)
-    ) {
+    if (!isBranchFridge(catalogBranch.name, picked.fridge)) {
       return {
         ok: false,
-        reason: `Logger ${picked.loggerId} is not assigned to ${catalogBranch.name} / ${picked.fridge}`,
+        reason: `Unknown fridge ${picked.fridge} at ${catalogBranch.name}`,
         filename,
       };
     }
+    if (!isBranchLogger(catalogBranch.name, picked.loggerId)) {
+      return {
+        ok: false,
+        reason: `Logger ${picked.loggerId} is not a ${catalogBranch.name} logger`,
+        filename,
+      };
+    }
+    const logger = normalizeLoggerId(picked.loggerId);
+    if (usedLoggers.has(logger)) {
+      return {
+        ok: false,
+        reason: `Logger ${logger} is already used on another fridge in this upload`,
+        filename,
+      };
+    }
+    usedLoggers.add(logger);
 
     const identity = catalogIdentity(
       catalogBranch.name,
