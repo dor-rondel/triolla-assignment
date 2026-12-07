@@ -9,15 +9,19 @@ import {
 } from "./fields.js";
 
 const fridgeStatusSchema = z.enum(["critical", "warning", "info", "ok"]);
-const incidentKindSchema = z.enum(["gap", "spike", "sustained", "error"]);
+const incidentTypeSchema = z.enum(["gap", "spike", "sustained", "error"]);
 
 /**
  * `GET /api/fridges` query.
+ * `page` / `limit` default when omitted so the list envelope is always complete.
  */
 export const fridgeListQuerySchema = z.object({
   threshold: thresholdQuerySchema.optional(),
   branch: placeNameSchema.optional(),
   status: fridgeStatusSchema.optional(),
+  incidentType: incidentTypeSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
 });
 
 export type FridgeListQuery = z.infer<typeof fridgeListQuerySchema>;
@@ -38,7 +42,7 @@ export type FridgeReadingsQuery = z.infer<typeof fridgeReadingsQuerySchema>;
  */
 export const incidentListQuerySchema = z.object({
   threshold: thresholdQuerySchema.optional(),
-  kind: incidentKindSchema.optional(),
+  incidentType: incidentTypeSchema.optional(),
   branch: placeNameSchema.optional(),
 });
 

@@ -104,14 +104,71 @@ describe("fridge-query-service", () => {
   it("ranks sustained ahead of spikes and keeps a moved logger on two keys", () => {
     const database = seed();
     const list = listFridgeSummaries(database, { threshold: 5 });
-    expect(list.map((row) => row.fridgeKey)).toEqual([
+    expect(list.total).toBe(3);
+    expect(list.page).toBe(1);
+    expect(list.limit).toBe(12);
+    expect(list.fridges.map((row) => row.fridgeKey)).toEqual([
       "Rishon Lezion::Cream Cakes",
       "Tel Aviv::Walk-in",
       "Tel Aviv::Display 2",
     ]);
-    expect(list[0]?.status).toBe("critical");
-    expect(list[1]?.status).toBe("info");
-    expect(list[2]?.status).toBe("ok");
+    expect(list.fridges[0]?.status).toBe("critical");
+    expect(list.fridges[1]?.status).toBe("info");
+    expect(list.fridges[2]?.status).toBe("ok");
+  });
+
+  it("ANDs branch with incidentType and pages after sort", () => {
+    const database = seed();
+    const spikes = listFridgeSummaries(database, {
+      threshold: 5,
+      incidentType: "spike",
+    });
+    expect(spikes.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Tel Aviv::Walk-in",
+    ]);
+
+    const rishonSustained = listFridgeSummaries(database, {
+      threshold: 5,
+      branch: "Rishon Lezion",
+      incidentType: "sustained",
+    });
+    expect(rishonSustained.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Rishon Lezion::Cream Cakes",
+    ]);
+
+    const rishonSpike = listFridgeSummaries(database, {
+      threshold: 5,
+      branch: "Rishon Lezion",
+      incidentType: "spike",
+    });
+    expect(rishonSpike).toMatchObject({
+      fridges: [],
+      total: 0,
+      page: 1,
+      limit: 12,
+    });
+
+    const page2 = listFridgeSummaries(database, {
+      threshold: 5,
+      page: 2,
+      limit: 1,
+    });
+    expect(page2).toMatchObject({ total: 3, page: 2, limit: 1 });
+    expect(page2.fridges.map((row) => row.fridgeKey)).toEqual([
+      "Tel Aviv::Walk-in",
+    ]);
+
+    const pastEnd = listFridgeSummaries(database, {
+      threshold: 5,
+      page: 4,
+      limit: 1,
+    });
+    expect(pastEnd).toEqual({
+      fridges: [],
+      total: 3,
+      page: 4,
+      limit: 1,
+    });
   });
 
   it("does not treat a 6.3 peak as a breach at threshold 7", () => {
@@ -134,7 +191,7 @@ describe("fridge-query-service", () => {
 
     const incidents = listIncidents(database, {
       threshold: 5,
-      kind: "spike",
+      incidentType: "spike",
       branch: "tel aviv",
     });
     expect(incidents).toHaveLength(1);
@@ -144,6 +201,11 @@ describe("fridge-query-service", () => {
   it("resetDemo empties fridge list", () => {
     const database = seed();
     resetDemo(database);
-    expect(listFridgeSummaries(database)).toEqual([]);
+    expect(listFridgeSummaries(database)).toEqual({
+      fridges: [],
+      total: 0,
+      page: 1,
+      limit: 12,
+    });
   });
 });

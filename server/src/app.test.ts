@@ -146,6 +146,18 @@ describe("HTTP app", () => {
     const list = await request(server).get("/api/fridges?threshold=5");
     expect(list.status).toBe(200);
     expect(list.body.fridges.length).toBeGreaterThan(0);
+    expect(list.body.total).toBe(list.body.fridges.length);
+    expect(list.body.page).toBe(1);
+    expect(list.body.limit).toBe(12);
+
+    const paged = await request(server).get(
+      "/api/fridges?threshold=5&page=1&limit=1",
+    );
+    expect(paged.status).toBe(200);
+    expect(paged.body.fridges).toHaveLength(1);
+    expect(paged.body.total).toBeGreaterThanOrEqual(1);
+    expect(paged.body.page).toBe(1);
+    expect(paged.body.limit).toBe(1);
 
     const key = encodeURIComponent("Tel Aviv::Walk-in");
     const detail = await request(server).get(
@@ -154,11 +166,20 @@ describe("HTTP app", () => {
     expect(detail.status).toBe(200);
     expect(detail.body.readings.length).toBeGreaterThan(0);
 
-    const incidents = await request(server).get("/api/incidents?kind=spike");
+    const incidents = await request(server).get(
+      "/api/incidents?incidentType=spike",
+    );
     expect(incidents.status).toBe(200);
 
     const badQuery = await request(server).get("/api/fridges?threshold=-1");
     expect(badQuery.status).toBe(400);
+    expect((await request(server).get("/api/fridges?page=0")).status).toBe(400);
+    expect((await request(server).get("/api/fridges?limit=51")).status).toBe(
+      400,
+    );
+    expect(
+      (await request(server).get("/api/fridges?incidentType=nope")).status,
+    ).toBe(400);
 
     const reset = await request(server).post("/api/demo/reset");
     expect(reset.status).toBe(204);

@@ -109,7 +109,6 @@ Still fine to ship FE against this API; fix only if a screen blocks.
 - **Weekly form vs seed:** dashboard demos need `npm run seed`; the UI cannot load `combined-week.csv`.
 - **Time spent / truncated Summer questions** in this file still need a human pass.
 - **Multer caps:** 50 files, 10MB each — show the 400 message in the upload banner.
-- **`GET /api/fridges` still missing `page`/`limit`/`kind`:** Dashboard PR needs this before additive filters and paging can be honest. Until then the list is unpaginated and cannot AND `branch` with incident kind (only `status`, which cannot split gap vs `ERR`).
 
 ## Questions to Ask Summer Before Going Live
 

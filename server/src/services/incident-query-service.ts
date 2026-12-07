@@ -2,7 +2,7 @@
  * Flattened incident list across fridges (query-time classification).
  */
 import type { Database } from "better-sqlite3";
-import type { Incident, IncidentKind } from "../types/incident.js";
+import type { Incident, IncidentType } from "../types/incident.js";
 import { DEFAULT_THRESHOLD } from "../util/constants.js";
 import { normalizeName } from "../util/normalize.js";
 import { classifyAllFridges } from "./fridge-query-service.js";
@@ -12,13 +12,13 @@ import { classifyAllFridges } from "./fridge-query-service.js";
  */
 export type IncidentListFilters = {
   threshold?: number;
-  kind?: IncidentKind;
+  incidentType?: IncidentType;
   branch?: string;
 };
 
 /**
  * @param db - Open database
- * @param filters - Optional threshold, kind, branch
+ * @param filters - Optional threshold, incidentType, branch
  * @returns Incidents sorted by start time
  */
 export function listIncidents(
@@ -33,7 +33,10 @@ export function listIncidents(
       if (branchFilter !== undefined && incident.branch !== branchFilter) {
         return false;
       }
-      if (filters.kind !== undefined && incident.kind !== filters.kind) {
+      if (
+        filters.incidentType !== undefined &&
+        incident.kind !== filters.incidentType
+      ) {
         return false;
       }
       return true;
