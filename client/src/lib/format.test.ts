@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatPeakAndLatest, formatRecordedAt, formatTempC } from "./format";
+import {
+  formatDurationMs,
+  formatPeakAndLatest,
+  formatRecordedAt,
+  formatTempC,
+} from "./format";
 
 describe("formatTempC", () => {
   it("never prints 0°C for a missing sample", () => {
@@ -19,5 +24,13 @@ describe("formatRecordedAt", () => {
   it("drops the T separator", () => {
     expect(formatRecordedAt("2026-09-14T06:15:00")).toBe("2026-09-14 06:15:00");
     expect(formatRecordedAt(null)).toBe("—");
+  });
+});
+
+describe("formatDurationMs", () => {
+  it("labels a zero span as one sample", () => {
+    expect(formatDurationMs(0)).toBe("one sample");
+    expect(formatDurationMs(45 * 60_000)).toBe("45m");
+    expect(formatDurationMs(2 * 60 * 60_000 + 15 * 60_000)).toBe("2h 15m");
   });
 });

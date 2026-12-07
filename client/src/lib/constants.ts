@@ -20,3 +20,6 @@ export const DEFAULT_LIST_FROM = "2026-12-01";
 
 /** Inclusive end of the default dashboard window (last seeded day). */
 export const DEFAULT_LIST_TO = "2026-12-07";
+
+/** First morning in the seeded combined history. */
+export const SAMPLE_HISTORY_FROM = "2026-09-08";
