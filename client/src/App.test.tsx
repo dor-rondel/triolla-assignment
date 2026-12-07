@@ -36,4 +36,30 @@ describe("App", () => {
     ).toHaveAttribute("href", "/upload");
     expect(await screen.findByText(/no readings yet/i)).toBeInTheDocument();
   });
+
+  it("redirects unknown paths home", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/catalog")) {
+          return new Response(JSON.stringify({ branches: [] }), {
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({ fridges: [], total: 0, page: 1, limit: 12 }),
+          { headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    window.history.replaceState({}, "", "/not-a-page");
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: /fridges/i }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+  });
 });

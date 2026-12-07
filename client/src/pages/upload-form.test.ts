@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWeeklyUpload,
+  fileErrorLine,
+  slotErrorsFromFileErrors,
   uploadBasename,
   uploadExtension,
 } from "./upload-form";
@@ -102,5 +104,36 @@ describe("upload-form", () => {
       return;
     }
     expect(badSize.slotErrors.Dairy?.file).toMatch(/10mb/i);
+  });
+
+  it("names the logger on file errors and pins them to fridge slots", () => {
+    expect(
+      fileErrorLine({
+        filename: "dairy.csv",
+        reason: "Missing required Time or Temp column",
+        loggerId: "TL-0231",
+        fridge: "Dairy",
+      }),
+    ).toBe("Logger TL-0231 (Dairy): Missing required Time or Temp column");
+
+    expect(
+      slotErrorsFromFileErrors([
+        {
+          filename: "dairy.csv",
+          reason: "Missing required Time or Temp column",
+          loggerId: "TL-0231",
+          fridge: "Dairy",
+        },
+        {
+          filename: "walk-in.csv",
+          reason: "Missing required Time or Temp column",
+          loggerId: "TL-0233",
+          fridge: "Walk-in",
+        },
+      ]),
+    ).toEqual({
+      Dairy: { file: "Missing required Time or Temp column" },
+      "Walk-in": { file: "Missing required Time or Temp column" },
+    });
   });
 });

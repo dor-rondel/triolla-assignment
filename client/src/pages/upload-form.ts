@@ -1,4 +1,9 @@
-import type { WeeklyFileAssignment, WeeklyUploadInput } from "../types/upload";
+import type {
+  UploadErrorDetails,
+  UploadFileError,
+  WeeklyFileAssignment,
+  WeeklyUploadInput,
+} from "../types/upload";
 
 /** Matches server multer cap (`MAX_FILE_BYTES`). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -174,4 +179,85 @@ function validateSlot(
   }
 
   return Object.keys(errors).length > 0 ? errors : undefined;
+}
+
+/**
+ * @param details - ApiError.details from a weekly 422
+ */
+export function readUploadErrorDetails(details: unknown): UploadErrorDetails {
+  if (typeof details !== "object" || details === null) {
+    return {};
+  }
+  const record = details as Record<string, unknown>;
+  const parsed: UploadErrorDetails = {};
+  if (typeof record.filename === "string") {
+    parsed.filename = record.filename;
+  }
+  if (Array.isArray(record.missingAssignments)) {
+    parsed.missingAssignments = record.missingAssignments.filter(
+      (row): row is string => typeof row === "string",
+    );
+  }
+  if (Array.isArray(record.fileErrors)) {
+    parsed.fileErrors = record.fileErrors.flatMap((row) => {
+      const error = readFileError(row);
+      return error === undefined ? [] : [error];
+    });
+  }
+  return parsed;
+}
+
+/**
+ * Banner line that names the logger Summer still has to fix.
+ *
+ * @param error - One weekly file failure
+ */
+export function fileErrorLine(error: UploadFileError): string {
+  if (error.loggerId !== undefined) {
+    const fridge = error.fridge !== undefined ? ` (${error.fridge})` : "";
+    return `Logger ${error.loggerId}${fridge}: ${error.reason}`;
+  }
+  return `${error.filename}: ${error.reason}`;
+}
+
+/**
+ * Pins parse/catalog errors onto the fridge card that sent the file.
+ *
+ * @param errors - 422 fileErrors
+ */
+export function slotErrorsFromFileErrors(
+  errors: readonly UploadFileError[],
+): Record<string, FridgeSlotErrors> {
+  const slotErrors: Record<string, FridgeSlotErrors> = {};
+  for (const error of errors) {
+    if (error.fridge === undefined) {
+      continue;
+    }
+    slotErrors[error.fridge] = { file: error.reason };
+  }
+  return slotErrors;
+}
+
+function readFileError(value: unknown): UploadFileError | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.filename !== "string" ||
+    typeof record.reason !== "string"
+  ) {
+    return undefined;
+  }
+  const error: UploadFileError = {
+    filename: record.filename,
+    reason: record.reason,
+  };
+  if (typeof record.loggerId === "string") {
+    error.loggerId = record.loggerId;
+  }
+  if (typeof record.fridge === "string") {
+    error.fridge = record.fridge;
+  }
+  return error;
 }

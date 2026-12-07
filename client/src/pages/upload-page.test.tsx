@@ -218,4 +218,82 @@ describe("UploadPage", () => {
       await screen.findByText(/still need fridge and logger: dairy.csv/i),
     ).toBeInTheDocument();
   });
+
+  it("names each assigned logger when files are missing Time or Temp", async () => {
+    mockUploadApi({
+      weeklyStatus: 422,
+      weeklyBody: {
+        error: "Could not read files for Logger TL-0231, Logger TL-0233.",
+        details: {
+          fileErrors: [
+            {
+              filename: "dairy.csv",
+              reason: "Missing required Time or Temp column",
+              loggerId: "TL-0231",
+              fridge: "Dairy",
+            },
+            {
+              filename: "walk-in.csv",
+              reason: "Missing required Time or Temp column",
+              loggerId: "TL-0233",
+              fridge: "Walk-in",
+            },
+          ],
+        },
+      },
+    });
+    window.history.replaceState({}, "", "/upload");
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("Bakery"), {
+      target: { value: "Haifa" },
+    });
+    await screen.findByText("Dairy");
+    fireEvent.change(
+      screen.getByLabelText("Logger", { selector: "#logger-Dairy" }),
+      { target: { value: "TL-0231" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Logger file", { selector: "#file-Dairy" }),
+      {
+        target: {
+          files: [new File(["a"], "dairy.csv", { type: "text/csv" })],
+        },
+      },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Logger", { selector: "#logger-Walk-in" }),
+      { target: { value: "TL-0233" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Logger file", { selector: "#file-Walk-in" }),
+      {
+        target: {
+          files: [new File(["a"], "walk-in.csv", { type: "text/csv" })],
+        },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /upload week/i }));
+
+    expect(
+      await screen.findByText(
+        /could not read files for logger tl-0231, logger tl-0233/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /logger tl-0231 \(dairy\): missing required time or temp/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /logger tl-0233 \(walk-in\): missing required time or temp/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Missing required Time or Temp column", {
+        selector: "#file-Dairy-error",
+      }),
+    ).toBeInTheDocument();
+  });
 });

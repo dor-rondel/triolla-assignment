@@ -130,6 +130,32 @@ describe("HTTP app", () => {
     expect(bad.body.error).toMatch(/not a Haifa logger/i);
   });
 
+  it("weekly parse errors name the assigned logger in details", async () => {
+    const response = await request(app())
+      .post("/api/uploads/weekly")
+      .field("branch", "Haifa")
+      .field(
+        "assignments",
+        JSON.stringify({
+          "garbage.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+        }),
+      )
+      .attach("files", fixturePath("garbage.csv"));
+
+    expect(response.status).toBe(422);
+    expect(response.body.error).toBe(
+      "Logger TL-0231: Missing required Time or Temp column",
+    );
+    expect(response.body.details.fileErrors).toEqual([
+      {
+        filename: "garbage.csv",
+        reason: "Missing required Time or Temp column",
+        loggerId: "TL-0231",
+        fridge: "Dairy",
+      },
+    ]);
+  });
+
   it("rejects weekly assignments that fail validation", async () => {
     const response = await request(app())
       .post("/api/uploads/weekly")

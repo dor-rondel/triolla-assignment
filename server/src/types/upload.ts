@@ -78,14 +78,28 @@ export type IngestSuccess = {
 };
 
 /**
+ * One file that blocked the weekly batch. Logger/fridge come from the form
+ * picker when Summer already chose them.
+ */
+export type IngestFileError = {
+  filename: string;
+  reason: string;
+  loggerId?: string;
+  fridge?: string;
+};
+
+/**
  * Nothing was written. `missingAssignments` lists raw filenames that still
- * need branch / logger / fridge.
+ * need branch / logger / fridge. `fileErrors` lists every unreadable or
+ * rejected file (parse, combined sheet, unknown fridge/logger) so the form
+ * can name more than one logger to fix.
  */
 export type IngestFailure = {
   ok: false;
   reason: string;
   filename?: string;
   missingAssignments?: string[];
+  fileErrors?: IngestFileError[];
 };
 
 export type IngestResult = IngestSuccess | IngestFailure;

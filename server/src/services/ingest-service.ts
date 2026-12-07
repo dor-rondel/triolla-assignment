@@ -9,6 +9,7 @@ import { parseFile } from "../parse/parse-file.js";
 import type { RawEntry } from "../types/entry.js";
 import type {
   FileIdentity,
+  IngestFileError,
   IngestFileResult,
   IngestResult,
   PreviewFileResult,
@@ -120,51 +121,70 @@ export function ingestWeekly(
 
   const prepared: PreparedFile[] = [];
   const missingAssignments: string[] = [];
+  const fileErrors: IngestFileError[] = [];
   const usedLoggers = new Set<string>();
 
   for (const file of files) {
     const filename = requireFilename(file);
     if (filename === undefined) {
-      return { ok: false, reason: "Invalid filename" };
-    }
-    const parsed = parseFile(file.buffer, filename);
-    if (!parsed.ok) {
-      return { ok: false, reason: parsed.reason, filename };
-    }
-    if (parsed.kind !== "raw") {
-      return {
-        ok: false,
-        reason: "This upload only accepts logger dumps (time and temperature).",
-        filename,
-      };
+      fileErrors.push({
+        filename: file.originalFilename,
+        reason: "Invalid filename",
+      });
+      continue;
     }
 
     const picked = assignments[filename];
+    const parsed = parseFile(file.buffer, filename);
+    if (!parsed.ok) {
+      fileErrors.push(fileError(filename, parsed.reason, picked));
+      continue;
+    }
+    if (parsed.kind !== "raw") {
+      fileErrors.push(
+        fileError(
+          filename,
+          "This upload only accepts logger dumps (time and temperature).",
+          picked,
+        ),
+      );
+      continue;
+    }
+
     if (picked === undefined) {
       missingAssignments.push(filename);
       continue;
     }
     if (!isBranchFridge(catalogBranch.name, picked.fridge)) {
-      return {
-        ok: false,
-        reason: `Unknown fridge ${picked.fridge} at ${catalogBranch.name}`,
-        filename,
-      };
+      fileErrors.push(
+        fileError(
+          filename,
+          `Unknown fridge ${picked.fridge} at ${catalogBranch.name}`,
+          picked,
+        ),
+      );
+      continue;
     }
     if (!isBranchLogger(catalogBranch.name, picked.loggerId)) {
-      return {
-        ok: false,
-        reason: `Logger ${picked.loggerId} is not a ${catalogBranch.name} logger`,
-        filename,
-      };
+      fileErrors.push(
+        fileError(
+          filename,
+          `Logger ${picked.loggerId} is not a ${catalogBranch.name} logger`,
+          picked,
+        ),
+      );
+      continue;
     }
     const logger = normalizeLoggerId(picked.loggerId);
     if (usedLoggers.has(logger)) {
-      return {
-        ok: false,
-        reason: `Logger ${logger} is already used on another fridge in this upload`,
-        filename,
-      };
+      fileErrors.push(
+        fileError(
+          filename,
+          `Logger ${logger} is already used on another fridge in this upload`,
+          picked,
+        ),
+      );
+      continue;
     }
     usedLoggers.add(logger);
 
@@ -187,6 +207,16 @@ export function ingestWeekly(
     });
   }
 
+  if (fileErrors.length > 0) {
+    return {
+      ok: false,
+      reason: summarizeFileErrors(fileErrors),
+      filename: fileErrors[0]?.filename,
+      fileErrors,
+      ...(missingAssignments.length > 0 ? { missingAssignments } : {}),
+    };
+  }
+
   if (missingAssignments.length > 0) {
     return {
       ok: false,
@@ -196,6 +226,48 @@ export function ingestWeekly(
   }
 
   return persistPrepared(db, prepared);
+}
+
+/**
+ * @param filename - Sanitized basename
+ * @param reason - Parser or catalog message
+ * @param picked - Form assignment when present
+ */
+function fileError(
+  filename: string,
+  reason: string,
+  picked: WeeklyFileAssignment | undefined,
+): IngestFileError {
+  const error: IngestFileError = { filename, reason };
+  if (picked !== undefined) {
+    error.loggerId = picked.loggerId;
+    error.fridge = picked.fridge;
+  }
+  return error;
+}
+
+/**
+ * Top-level 422 `error` string. Names every logger (or filename) so a banner
+ * is enough even when slot mapping is missing.
+ *
+ * @param errors - Collected weekly file failures
+ */
+export function summarizeFileErrors(
+  errors: readonly IngestFileError[],
+): string {
+  if (errors.length === 1) {
+    const only = errors[0];
+    if (only === undefined) {
+      return "Could not read the logger file";
+    }
+    const who =
+      only.loggerId !== undefined ? `Logger ${only.loggerId}` : only.filename;
+    return `${who}: ${only.reason}`;
+  }
+  const names = errors.map((row) =>
+    row.loggerId !== undefined ? `Logger ${row.loggerId}` : row.filename,
+  );
+  return `Could not read files for ${names.join(", ")}.`;
 }
 
 /**

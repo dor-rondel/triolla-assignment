@@ -141,6 +141,59 @@ describe("ingest-service", () => {
     expect(listFridges(database)).toEqual([]);
   });
 
+  it("names the assigned logger when a weekly file is missing Time or Temp", () => {
+    const database = open();
+    const result = ingestWeekly(database, [load("garbage.csv")], "Haifa", {
+      "garbage.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.reason).toBe(
+      "Logger TL-0231: Missing required Time or Temp column",
+    );
+    expect(result.fileErrors).toEqual([
+      {
+        filename: "garbage.csv",
+        reason: "Missing required Time or Temp column",
+        loggerId: "TL-0231",
+        fridge: "Dairy",
+      },
+    ]);
+    expect(listFridges(database)).toEqual([]);
+  });
+
+  it("lists every logger when several weekly files cannot be parsed", () => {
+    const database = open();
+    const result = ingestWeekly(
+      database,
+      [
+        { ...load("garbage.csv"), originalFilename: "dairy.csv" },
+        { ...load("garbage.csv"), originalFilename: "walk-in.csv" },
+      ],
+      "Haifa",
+      {
+        "dairy.csv": { fridge: "Dairy", loggerId: "TL-0231" },
+        "walk-in.csv": { fridge: "Walk-in", loggerId: "TL-0233" },
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.reason).toBe(
+      "Could not read files for Logger TL-0231, Logger TL-0233.",
+    );
+    expect(result.fileErrors).toEqual([
+      expect.objectContaining({ loggerId: "TL-0231", fridge: "Dairy" }),
+      expect.objectContaining({ loggerId: "TL-0233", fridge: "Walk-in" }),
+    ]);
+    expect(listFridges(database)).toEqual([]);
+  });
+
   it("rejects combined sheets on the weekly path", () => {
     const database = open();
     const result = ingestWeekly(
