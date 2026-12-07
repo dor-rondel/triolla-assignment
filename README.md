@@ -11,6 +11,7 @@ Local full-stack web app for Summer Smith (Operations at Squanchy Bakery) to con
 ## Quick Start
 
 1. Clone and install:
+
    ```
    git clone https://github.com/dor-rondel/triolla-assignment.git
    cd triolla-assignment

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactElement } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { createQueryClient } from "./api/query-client";
 import { DashboardPage } from "./pages/dashboard-page";
 import { FridgePage } from "./pages/fridge-page";
@@ -18,6 +18,7 @@ export function App(): ReactElement {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/fridges/:fridgeKey" element={<FridgePage />} />
           <Route path="/upload" element={<UploadPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>
